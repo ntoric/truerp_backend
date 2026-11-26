@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -23,7 +24,62 @@ type Claims struct {
 	UserName string     `json:"user_name"`
 	Email    string     `json:"email"`
 	Role     string     `json:"role"`
+	// Scope is set only on OAuth-issued access tokens (space-separated, e.g.
+	// "read write"). Empty means a first-party session token with the user's
+	// full access. Enforced in middleware.AuthRequired.
+	Scope string `json:"scope,omitempty"`
+	// ClientID is the OAuth client an access token was issued to.
+	ClientID string `json:"client_id,omitempty"`
 	jwt.RegisteredClaims
+}
+
+// OAuthAccessTokenTTL is the lifetime of OAuth-issued access tokens. Clients
+// renew them with the refresh_token (or client_credentials) grant.
+const OAuthAccessTokenTTL = time.Hour
+
+// GenerateOAuthToken issues a short-lived access token bound to an OAuth
+// client and a granted scope.
+func GenerateOAuthToken(userID uuid.UUID, userName, email, role string, storeID *uuid.UUID, clientID, scope string) (string, error) {
+	return GenerateOAuthTokenTTL(userID, userName, email, role, storeID, clientID, scope, OAuthAccessTokenTTL)
+}
+
+// GenerateOAuthTokenTTL is GenerateOAuthToken with a custom lifetime.
+func GenerateOAuthTokenTTL(userID uuid.UUID, userName, email, role string, storeID *uuid.UUID, clientID, scope string, ttl time.Duration) (string, error) {
+	claims := Claims{
+		UserID:   userID,
+		StoreID:  storeID,
+		UserName: userName,
+		Email:    email,
+		Role:     role,
+		Scope:    scope,
+		ClientID: clientID,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(ttl)),
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+			ID:        uuid.NewString(),
+		},
+	}
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	return token.SignedString(jwtSecret)
+}
+
+// HasOAuthScope reports whether a space-separated scope string grants want.
+// "erp" is the legacy full-access scope and implies read and write; "admin"
+// implies write; "write" implies read.
+func HasOAuthScope(scope, want string) bool {
+	for _, s := range strings.Fields(scope) {
+		switch {
+		case s == want:
+			return true
+		case s == "erp" && (want == "read" || want == "write"):
+			return true
+		case s == "admin" && (want == "read" || want == "write"):
+			return true
+		case s == "write" && want == "read":
+			return true
+		}
+	}
+	return false
 }
 
 func GenerateToken(userID uuid.UUID, userName, email, role string, storeID *uuid.UUID) (string, error) {
@@ -39,6 +95,26 @@ func GenerateToken(userID uuid.UUID, userName, email, role string, storeID *uuid
 		},
 	}
 
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	return token.SignedString(jwtSecret)
+}
+
+// GeneratePortalTokenFor issues a customer-portal token for one party with a
+// custom lifetime, recording the OAuth client (agent) it was issued through.
+func GeneratePortalTokenFor(userID, partyID uuid.UUID, partyName, phone, clientID string, ttl time.Duration) (string, error) {
+	claims := Claims{
+		UserID:   userID,
+		PartyID:  partyID,
+		UserName: partyName,
+		Email:    phone,
+		Role:     "portal",
+		ClientID: clientID,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(ttl)),
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+			ID:        uuid.NewString(),
+		},
+	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	return token.SignedString(jwtSecret)
 }

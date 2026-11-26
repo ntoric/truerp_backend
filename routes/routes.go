@@ -35,14 +35,28 @@ func SetupRoutes(r *gin.Engine) {
 	{
 		oauth.GET("/.well-known/oauth-authorization-server", controllers.OAuthDiscovery)
 		oauth.GET("/authorize", controllers.OAuthAuthorize)
-		oauth.POST("/authorize", controllers.OAuthAuthorize)
-		oauth.POST("/token", controllers.OAuthToken)
+		// Sign-in form posts: throttle password guessing.
+		oauth.POST("/authorize", middleware.RateLimitByIP(30, time.Minute), controllers.OAuthAuthorize)
+		oauth.POST("/token", middleware.RateLimitByIP(300, time.Minute), controllers.OAuthToken)
 		oauth.POST("/revoke", controllers.OAuthRevoke)
+		// RFC 7591 dynamic client registration (ChatGPT, Claude, Gemini CLI…).
+		// AI platforms register from shared egress IPs, so the limit is generous.
+		oauth.POST("/register", middleware.RateLimitByIP(120, time.Hour), controllers.OAuthRegister)
+		// Customer agents (WhatsApp/Telegram bots) exchange a customer-scope
+		// token + a channel-verified identity for a one-customer portal token.
+		oauth.POST("/customer-token", middleware.RateLimitByIP(600, time.Minute), controllers.CustomerAgentToken)
+		// Staff chat agents: a staff member links their WhatsApp/Telegram chat
+		// with a one-time code, then the agent acts as them (staff_chat.go).
+		oauth.POST("/staff-link", middleware.RateLimitByIP(60, time.Minute), controllers.StaffChatLinkRedeem)
+		oauth.POST("/staff-token", middleware.RateLimitByIP(600, time.Minute), controllers.StaffChatToken)
+		oauth.POST("/staff-unlink", middleware.RateLimitByIP(60, time.Minute), controllers.StaffChatUnlink)
 		oauth.GET("/userinfo", middleware.AuthRequired(), controllers.OAuthUserInfo)
 
 		// OAuth client management (super admin)
 		oauth.GET("/clients", middleware.AuthRequired(), middleware.SuperAdminRequired(), controllers.ListOAuthClients)
 		oauth.POST("/clients", middleware.AuthRequired(), middleware.SuperAdminRequired(), controllers.CreateOAuthClient)
+		oauth.PATCH("/clients/:id", middleware.AuthRequired(), middleware.SuperAdminRequired(), controllers.UpdateOAuthClient)
+		oauth.POST("/clients/:id/rotate-secret", middleware.AuthRequired(), middleware.SuperAdminRequired(), controllers.RotateOAuthClientSecret)
 		oauth.DELETE("/clients/:id", middleware.AuthRequired(), middleware.SuperAdminRequired(), controllers.DeleteOAuthClient)
 	}
 
@@ -1162,6 +1176,13 @@ func SetupRoutes(r *gin.Engine) {
 	}
 
 	// Customer portal — business admin (super admin only)
+	chatAccess := r.Group("/api/v1/chat-access", middleware.AuthRequired())
+	{
+		chatAccess.POST("/codes", middleware.RateLimitByIP(30, time.Minute), controllers.CreateStaffChatLinkCode)
+		chatAccess.GET("/links", controllers.ListStaffChatLinks)
+		chatAccess.DELETE("/links/:id", controllers.DeleteStaffChatLink)
+	}
+
 	customerPortalAdmin := r.Group("/api/v1/customer-portal")
 	customerPortalAdmin.Use(middleware.AuthRequired(), middleware.SuperAdminRequired())
 	{

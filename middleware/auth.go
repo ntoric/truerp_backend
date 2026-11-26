@@ -34,6 +34,32 @@ func AuthRequired() gin.HandlerFunc {
 			return
 		}
 
+		// OAuth-issued tokens carry a scope: "read" allows only safe methods,
+		// mutations need "write" (or "admin"/"erp"). First-party session
+		// tokens have no scope and keep the user's full access.
+		// userinfo only describes the token itself, so any valid OAuth token
+		// (including customer-agent tokens) may read it.
+		if claims.Scope != "" && c.Request.URL.Path == "/api/v1/oauth/userinfo" {
+			c.Set("oauth_scope", claims.Scope)
+			c.Set("oauth_client_id", claims.ClientID)
+		} else if claims.Scope != "" {
+			c.Set("oauth_scope", claims.Scope)
+			c.Set("oauth_client_id", claims.ClientID)
+			readLike := oauthReadOnlyPOSTs[c.Request.URL.Path] && c.Request.Method == http.MethodPost
+			switch {
+			case readLike, c.Request.Method == http.MethodGet, c.Request.Method == http.MethodHead, c.Request.Method == http.MethodOptions:
+				if !utils.HasOAuthScope(claims.Scope, "read") {
+					insufficientScope(c, "read")
+					return
+				}
+			default:
+				if !utils.HasOAuthScope(claims.Scope, "write") {
+					insufficientScope(c, "write")
+					return
+				}
+			}
+		}
+
 		actorID := claims.UserID
 		c.Set("actor_user_id", actorID)
 		c.Set("user_name", claims.UserName)
@@ -195,8 +221,36 @@ func SuperAdminRequired() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
+		// An OAuth token reaches super-admin endpoints only with "admin".
+		if scope := c.GetString("oauth_scope"); scope != "" && !utils.HasOAuthScope(scope, "admin") {
+			insufficientScope(c, "admin")
+			return
+		}
 		c.Next()
 	}
+}
+
+// oauthReadOnlyPOSTs are POST endpoints that only compute or look things up
+// (they change no data), so a read-scoped OAuth token may call them.
+var oauthReadOnlyPOSTs = map[string]bool{
+	"/api/v1/invoices/check-stock":         true,
+	"/api/v1/gst/validate-gstin":           true,
+	"/api/v1/gst/calculate":                true,
+	"/api/v1/gst/convert-price":            true,
+	"/api/v1/hsn/search":                   true,
+	"/api/v1/loyalty/calculate-redemption": true,
+}
+
+// insufficientScope rejects a request whose OAuth token lacks a scope
+// (RFC 6750 §3.1).
+func insufficientScope(c *gin.Context, need string) {
+	c.Header("WWW-Authenticate", `Bearer error="insufficient_scope", scope="`+need+`"`)
+	c.JSON(http.StatusForbidden, gin.H{
+		"error":             "insufficient_scope",
+		"error_description": "This OAuth token does not grant the '" + need + "' scope",
+		"required_scope":    need,
+	})
+	c.Abort()
 }
 
 func CORSMiddleware() gin.HandlerFunc {

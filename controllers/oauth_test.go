@@ -21,7 +21,7 @@ import (
 
 func setupOAuthTestDB(t *testing.T) (*gorm.DB, *models.User) {
 	gin.SetMode(gin.TestMode)
-	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("failed to open sqlite test db: %v", err)
 	}
@@ -118,6 +118,7 @@ func TestOAuthGrants(t *testing.T) {
 	rfForm := url.Values{}
 	rfForm.Set("grant_type", "refresh_token")
 	rfForm.Set("client_id", "truerp-mcp-client")
+	rfForm.Set("client_secret", "truerp-mcp-secret")
 	rfForm.Set("refresh_token", refreshToken)
 
 	w2 := httptest.NewRecorder()
@@ -140,6 +141,19 @@ func TestOAuthGrants(t *testing.T) {
 	ccForm.Set("grant_type", "client_credentials")
 	ccForm.Set("client_id", "truerp-mcp-client")
 	ccForm.Set("client_secret", "truerp-mcp-secret")
+
+	// An unbound client must not get a token (it used to fall back to the
+	// first super admin).
+	wUnbound := httptest.NewRecorder()
+	reqUnbound, _ := http.NewRequest(http.MethodPost, "/api/v1/oauth/token", strings.NewReader(ccForm.Encode()))
+	reqUnbound.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.ServeHTTP(wUnbound, reqUnbound)
+	if wUnbound.Code == http.StatusOK {
+		t.Fatalf("client_credentials for an unbound client must be refused, got 200: %s", wUnbound.Body.String())
+	}
+
+	// Bind the client to the service user, then it works.
+	utils.DB.Model(&models.OAuthClient{}).Where("client_id = ?", "truerp-mcp-client").Update("user_id", user.ID)
 
 	w3 := httptest.NewRecorder()
 	req3, _ := http.NewRequest(http.MethodPost, "/api/v1/oauth/token", strings.NewReader(ccForm.Encode()))
@@ -209,5 +223,145 @@ func TestOAuthGrants(t *testing.T) {
 	json.Unmarshal(wToken.Body.Bytes(), &tokenExResp)
 	if tokenExResp["access_token"] == nil {
 		t.Fatalf("expected access_token after code exchange: %v", tokenExResp)
+	}
+}
+
+func postForm(r *gin.Engine, path string, form url.Values, headers map[string]string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	r.ServeHTTP(w, req)
+	return w
+}
+
+func pkcePair() (string, string) {
+	verifier := "a-very-long-pkce-verifier-string-for-tests-0123456789abcdef"
+	h := sha256.Sum256([]byte(verifier))
+	return verifier, base64.RawURLEncoding.EncodeToString(h[:])
+}
+
+func oauthRouter() *gin.Engine {
+	r := gin.New()
+	r.GET("/api/v1/oauth/authorize", OAuthAuthorize)
+	r.POST("/api/v1/oauth/authorize", OAuthAuthorize)
+	r.POST("/api/v1/oauth/token", OAuthToken)
+	r.POST("/api/v1/oauth/register", OAuthRegister)
+	return r
+}
+
+func TestOAuthAuthorizeRejectsUnregisteredRedirect(t *testing.T) {
+	_, user := setupOAuthTestDB(t)
+	r := oauthRouter()
+
+	_, challenge := pkcePair()
+	form := url.Values{}
+	form.Set("client_id", "truerp-mcp-client")
+	form.Set("redirect_uri", "https://attacker.example/steal")
+	form.Set("email", user.Email)
+	form.Set("password", "testpassword123")
+	form.Set("code_challenge", challenge)
+	form.Set("code_challenge_method", "S256")
+	w := postForm(r, "/api/v1/oauth/authorize", form, nil)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for unregistered redirect_uri, got %d", w.Code)
+	}
+	if loc := w.Header().Get("Location"); loc != "" {
+		t.Fatalf("must not redirect to an unregistered URI, got Location %s", loc)
+	}
+}
+
+func TestOAuthDynamicRegistrationPublicClientFlow(t *testing.T) {
+	_, user := setupOAuthTestDB(t)
+	r := oauthRouter()
+
+	// Register like ChatGPT/Claude do.
+	w := httptest.NewRecorder()
+	body := `{"client_name":"ChatGPT","redirect_uris":["https://chatgpt.com/connector_platform_oauth_redirect"],"token_endpoint_auth_method":"none","grant_types":["authorization_code","refresh_token"]}`
+	req, _ := http.NewRequest(http.MethodPost, "/api/v1/oauth/register", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("register failed: %d %s", w.Code, w.Body.String())
+	}
+	var reg map[string]interface{}
+	_ = json.Unmarshal(w.Body.Bytes(), &reg)
+	clientID, _ := reg["client_id"].(string)
+	if clientID == "" || reg["client_secret"] != nil {
+		t.Fatalf("expected public client without secret: %v", reg)
+	}
+
+	// Dynamic clients may not use client_credentials.
+	cc := url.Values{"grant_type": {"client_credentials"}, "client_id": {clientID}}
+	if w := postForm(r, "/api/v1/oauth/token", cc, nil); w.Code == http.StatusOK {
+		t.Fatalf("dynamic client must not use client_credentials")
+	}
+
+	// Public clients must use PKCE.
+	noPKCE := url.Values{"client_id": {clientID}, "redirect_uri": {"https://chatgpt.com/connector_platform_oauth_redirect"},
+		"email": {user.Email}, "password": {"testpassword123"}}
+	if w := postForm(r, "/api/v1/oauth/authorize", noPKCE, map[string]string{"Accept": "application/json"}); w.Code == http.StatusOK {
+		t.Fatalf("public client without PKCE must be refused")
+	}
+
+	verifier, challenge := pkcePair()
+	auth := url.Values{
+		"client_id": {clientID}, "redirect_uri": {"https://chatgpt.com/connector_platform_oauth_redirect"},
+		"response_type": {"code"}, "state": {"s1"}, "scope": {"read write"},
+		"code_challenge": {challenge}, "code_challenge_method": {"S256"},
+		"email": {user.Email}, "password": {"testpassword123"},
+		// Consent form: the user leaves only "read" ticked.
+		"scope_choice": {"1"}, "grant_scope": {"read"}, "decision": {"allow"},
+	}
+	wa := postForm(r, "/api/v1/oauth/authorize", auth, nil)
+	if wa.Code != http.StatusFound {
+		t.Fatalf("authorize should redirect, got %d %s", wa.Code, wa.Body.String())
+	}
+	loc, _ := url.Parse(wa.Header().Get("Location"))
+	code := loc.Query().Get("code")
+	if code == "" || loc.Query().Get("state") != "s1" || loc.Host != "chatgpt.com" {
+		t.Fatalf("bad redirect: %s", loc)
+	}
+
+	tok := url.Values{"grant_type": {"authorization_code"}, "client_id": {clientID}, "code": {code},
+		"code_verifier": {verifier}, "redirect_uri": {"https://chatgpt.com/connector_platform_oauth_redirect"}}
+	wt := postForm(r, "/api/v1/oauth/token", tok, nil)
+	if wt.Code != http.StatusOK {
+		t.Fatalf("code exchange failed: %d %s", wt.Code, wt.Body.String())
+	}
+	var tr map[string]interface{}
+	_ = json.Unmarshal(wt.Body.Bytes(), &tr)
+	if tr["scope"] != "read" || tr["refresh_token"] == nil {
+		t.Fatalf("expected read scope and refresh token: %v", tr)
+	}
+	claims, err := utils.ParseToken(tr["access_token"].(string))
+	if err != nil || claims.Scope != "read" || claims.ClientID != clientID {
+		t.Fatalf("access token should carry scope/client: %+v %v", claims, err)
+	}
+
+	// Refresh only works for the client it was issued to.
+	rf := url.Values{"grant_type": {"refresh_token"}, "client_id": {"truerp-mcp-client"}, "client_secret": {"truerp-mcp-secret"},
+		"refresh_token": {tr["refresh_token"].(string)}}
+	if w := postForm(r, "/api/v1/oauth/token", rf, nil); w.Code == http.StatusOK {
+		t.Fatalf("refresh token must be bound to its client")
+	}
+	rf.Set("client_id", clientID)
+	rf.Del("client_secret")
+	wr := postForm(r, "/api/v1/oauth/token", rf, nil)
+	if wr.Code != http.StatusOK {
+		t.Fatalf("refresh failed: %d %s", wr.Code, wr.Body.String())
+	}
+	var rr map[string]interface{}
+	_ = json.Unmarshal(wr.Body.Bytes(), &rr)
+
+	// Replaying the code is refused and revokes the grant's refresh tokens.
+	if w := postForm(r, "/api/v1/oauth/token", tok, nil); w.Code == http.StatusOK {
+		t.Fatalf("authorization code replay must fail")
+	}
+	rf.Set("refresh_token", rr["refresh_token"].(string))
+	if w := postForm(r, "/api/v1/oauth/token", rf, nil); w.Code == http.StatusOK {
+		t.Fatalf("refresh tokens from a replayed code must be revoked")
 	}
 }

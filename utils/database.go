@@ -222,6 +222,8 @@ func allApplicationModels() []interface{} {
 		&models.OAuthClient{},
 		&models.OAuthCode{},
 		&models.OAuthRefreshToken{},
+		&models.StaffChatLink{},
+		&models.StaffChatLinkCode{},
 	}
 }
 
