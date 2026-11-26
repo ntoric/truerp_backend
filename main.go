@@ -4,10 +4,13 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"truerp/controllers"
 	"truerp/routes"
 	"truerp/services"
+	"truerp/services/audit"
 	"truerp/transport"
 	"truerp/utils"
 
@@ -23,6 +26,21 @@ func main() {
 	}
 
 	utils.InitDatabase()
+
+	// Start the async audit pipeline: registers DB change-capture hooks,
+	// creates this/next month's audit shard tables, and launches the queue
+	// workers that persist log batches off the request path.
+	audit.Start(utils.DB)
+
+	// Flush pending audit entries on termination.
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		audit.Shutdown()
+		os.Exit(0)
+	}()
+
 	controllers.EnsureDefaultSuperAdmin()
 	controllers.EnsureStoresMigrated()
 	controllers.SeedDefaultOAuthClients(utils.DB)
@@ -39,6 +57,10 @@ func main() {
 	// Start the background scheduler that auto-emails the daily/periodic
 	// report PDF to configured recipients at the configured time each day.
 	controllers.StartDailyReportEmailScheduler()
+	controllers.StartPartyBalanceReportEmailScheduler()
+	controllers.StartTelegramLinkPoller()
+	// Scheduled party balance statements (WhatsApp)
+	controllers.StartPartyStatementScheduler()
 
 	// Start the background scheduler that runs the nightly database
 	// maintenance (dead-tuple / bloat cleanup) at the configured IST time
@@ -58,6 +80,12 @@ func main() {
 	// daily-profit updates in Developer Settings, plus priority refresh jobs.
 	controllers.StartDailyProfitScheduler()
 
+	// Start the background cron that records the current stock quantity and
+	// value at 1AM IST daily — one daily_stock_summary_log row dated the
+	// previous day, opening at the prior row's closing and closing at the
+	// current position.
+	controllers.StartDailyStockSummaryLogScheduler()
+
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.Default()
 
@@ -65,7 +93,7 @@ func main() {
 	// Desktop Tauri WebView (local UI) and any web clients call this cloud API cross-origin.
 	config.AllowOrigins = []string{"*"}
 	config.AllowHeaders = []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Store-ID", "Idempotency-Key"}
-	config.ExposeHeaders = []string{"X-Active-Store-ID"}
+	config.ExposeHeaders = []string{"X-Active-Store-ID", "Content-Disposition"}
 	r.Use(cors.New(config))
 
 	storageConfig := services.GetStorageConfig()

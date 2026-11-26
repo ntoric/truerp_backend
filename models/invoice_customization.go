@@ -33,6 +33,9 @@ type InvoiceDetailVisibility struct {
 	ShowAmountInWords      bool `json:"show_amount_in_words"`
 	ShowReceivedAmount     bool `json:"show_received_amount"`
 	ShowBalanceDue         bool `json:"show_balance_due"`
+	// ShowCompositionDeclaration prints the composition-dealer declaration
+	// under the BILL OF SUPPLY heading.
+	ShowCompositionDeclaration bool `json:"show_composition_declaration"`
 }
 
 type PartyDetailVisibility struct {
@@ -44,15 +47,17 @@ type PartyDetailVisibility struct {
 }
 
 type ItemTableColumnVisibility struct {
-	Items  bool `json:"items"`
-	HSN    bool `json:"hsn"`
-	Qty    bool `json:"qty"`
-	Rate   bool `json:"rate"`
-	Disc   bool `json:"disc"`
-	Tax    bool `json:"tax"`
-	Amount bool `json:"amount"`
-	Batch  bool `json:"batch"`
-	MRP    bool `json:"mrp"`
+	Items   bool `json:"items"`
+	HSN     bool `json:"hsn"`
+	Qty     bool `json:"qty"`
+	Rate    bool `json:"rate"`
+	Disc    bool `json:"disc"`
+	Gross   bool `json:"gross"`   // gross amount (qty x rate before discount)
+	Taxable bool `json:"taxable"` // taxable value (after discount, before tax)
+	Tax     bool `json:"tax"`
+	Amount  bool `json:"amount"`
+	Batch   bool `json:"batch"`
+	MRP     bool `json:"mrp"`
 }
 
 type InvoiceMiscVisibility struct {

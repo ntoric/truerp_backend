@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"truerp/models"
+	"truerp/services/audit"
 	"truerp/utils"
 
 	"github.com/gin-gonic/gin"
@@ -101,24 +102,45 @@ func AuthRequired() gin.HandlerFunc {
 			if storeID == nil && claims.StoreID != nil {
 				storeID = claims.StoreID
 			}
-			if storeID == nil {
-				c.JSON(http.StatusForbidden, gin.H{"error": "No store assigned. Contact your administrator."})
-				c.Abort()
-				return
+			resolved := false
+			headerStore := strings.TrimSpace(c.GetHeader("X-Store-ID"))
+			if headerStore != "" {
+				if storeUUID, parseErr := uuid.Parse(headerStore); parseErr == nil && (storeID == nil || *storeID != storeUUID) {
+					// Users with multiple assigned stores may switch between
+					// them — but only into stores they are assigned to.
+					for _, id := range utils.AssignedStoreIDs(utils.DB, actor.ID, actor.StoreID) {
+						if id != storeUUID {
+							continue
+						}
+						if store, storeErr := utils.FindStoreByID(utils.DB, storeUUID); storeErr == nil && store.IsActive {
+							scopeUserID = store.OwnerUserID
+							activeStoreID = &store.ID
+							resolved = true
+						}
+						break
+					}
+				}
 			}
-			store, storeErr := utils.FindStoreByID(utils.DB, *storeID)
-			if storeErr != nil {
-				c.JSON(http.StatusForbidden, gin.H{"error": "Assigned store not found"})
-				c.Abort()
-				return
+			if !resolved {
+				if storeID == nil {
+					c.JSON(http.StatusForbidden, gin.H{"error": "No store assigned. Contact your administrator."})
+					c.Abort()
+					return
+				}
+				store, storeErr := utils.FindStoreByID(utils.DB, *storeID)
+				if storeErr != nil {
+					c.JSON(http.StatusForbidden, gin.H{"error": "Assigned store not found"})
+					c.Abort()
+					return
+				}
+				if !store.IsActive {
+					c.JSON(http.StatusForbidden, gin.H{"error": "Assigned store is inactive"})
+					c.Abort()
+					return
+				}
+				scopeUserID = store.OwnerUserID
+				activeStoreID = &store.ID
 			}
-			if !store.IsActive {
-				c.JSON(http.StatusForbidden, gin.H{"error": "Assigned store is inactive"})
-				c.Abort()
-				return
-			}
-			scopeUserID = store.OwnerUserID
-			activeStoreID = &store.ID
 		}
 
 		c.Set("user_id", scopeUserID)
@@ -127,6 +149,25 @@ func AuthRequired() gin.HandlerFunc {
 			// Help clients replace a stale X-Store-ID (e.g. after DB recreate).
 			c.Header("X-Active-Store-ID", activeStoreID.String())
 		}
+
+		// Bind the authenticated actor to this request's goroutine so the
+		// async audit hooks can attribute every DB write it performs.
+		requestID := strings.TrimSpace(c.GetHeader("X-Request-ID"))
+		if requestID == "" {
+			requestID = uuid.New().String()
+		}
+		c.Set("request_id", requestID)
+		c.Header("X-Request-ID", requestID)
+		unbind := audit.BindActor(&audit.Actor{
+			UserID:    actorID,
+			UserName:  claims.UserName,
+			ScopeID:   scopeUserID,
+			IPAddress: c.ClientIP(),
+			UserAgent: c.GetHeader("User-Agent"),
+			RequestID: requestID,
+		})
+		defer unbind()
+
 		c.Next()
 	}
 }
@@ -163,7 +204,7 @@ func CORSMiddleware() gin.HandlerFunc {
 		c.Writer.Header().Set("Access-Control-Allow-Origin", "*")
 		c.Writer.Header().Set("Access-Control-Allow-Credentials", "true")
 		c.Writer.Header().Set("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, Accept, Origin, Cache-Control, X-Requested-With, X-Store-ID")
-		c.Writer.Header().Set("Access-Control-Expose-Headers", "X-Active-Store-ID")
+		c.Writer.Header().Set("Access-Control-Expose-Headers", "X-Active-Store-ID, Content-Disposition")
 		c.Writer.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS, GET, PUT, PATCH, DELETE")
 
 		if c.Request.Method == "OPTIONS" {

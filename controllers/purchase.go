@@ -1,8 +1,8 @@
 package controllers
 
 import (
+	"archive/zip"
 	"bytes"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -1337,6 +1337,11 @@ func GetPurchaseBillStats(c *gin.Context) {
 		qPaid = qPaid.Where(lte, toDate)
 		qUnpaid = qUnpaid.Where(lte, toDate)
 	}
+	if partyID := c.Query("party_id"); partyID != "" {
+		qTotal = qTotal.Where("party_id = ?", partyID)
+		qPaid = qPaid.Where("party_id = ?", partyID)
+		qUnpaid = qUnpaid.Where("party_id = ?", partyID)
+	}
 
 	qTotal.Select("COALESCE(SUM(total_amount), 0)").Scan(&stats.TotalPurchase)
 	// Include partial payments, not only fully paid bills.
@@ -1501,19 +1506,7 @@ func GeneratePurchaseBillPDF(c *gin.Context) {
 	c.String(http.StatusOK, html)
 }
 
-func DownloadPurchaseBillPDF(c *gin.Context) {
-	userID := c.MustGet("user_id").(uuid.UUID)
-	id := c.Param("id")
-
-	var bill models.PurchaseBill
-	if err := utils.DB.Where("user_id = ? AND id = ?", userID, id).
-		Preload("Party").
-		Preload("Items").
-		First(&bill).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Purchase bill not found"})
-		return
-	}
-
+func buildPurchaseBillPDF(bill *models.PurchaseBill) ([]byte, error) {
 	pdf := fpdf.New("P", "mm", "A4", "")
 	pdf.AddPage()
 	pdf.SetAutoPageBreak(true, 15)
@@ -1692,13 +1685,134 @@ func DownloadPurchaseBillPDF(c *gin.Context) {
 
 	var buf bytes.Buffer
 	if err := pdf.Output(&buf); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func DownloadPurchaseBillPDF(c *gin.Context) {
+	userID := c.MustGet("user_id").(uuid.UUID)
+	id := c.Param("id")
+
+	var bill models.PurchaseBill
+	if err := utils.DB.Where("user_id = ? AND id = ?", userID, id).
+		Preload("Party").
+		Preload("Items").
+		First(&bill).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Purchase bill not found"})
+		return
+	}
+
+	pdfBytes, err := buildPurchaseBillPDF(&bill)
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate purchase invoice PDF"})
 		return
 	}
 
 	c.Header("Content-Type", "application/pdf")
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"Purchase_Invoice_%s.pdf\"", bill.BillNumber))
-	c.Data(http.StatusOK, "application/pdf", buf.Bytes())
+	c.Data(http.StatusOK, "application/pdf", pdfBytes)
+}
+
+// DownloadPurchaseBillsPDFZip streams a ZIP containing one PDF per requested
+// purchase bill. At most the user's configured bulk-download limit (default
+// 25) may be requested at once; unknown ids or PDF failures are reported in a
+// _skipped.csv manifest inside the ZIP.
+func DownloadPurchaseBillsPDFZip(c *gin.Context) {
+	userID := c.MustGet("user_id").(uuid.UUID)
+
+	var input struct {
+		IDs []uuid.UUID `json:"ids" binding:"required,min=1"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	limit := bulkDownloadLimit(userID)
+	if len(input.IDs) > limit {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": fmt.Sprintf("You can download up to %d invoices at once", limit),
+			"limit": limit,
+		})
+		return
+	}
+
+	// De-duplicate while preserving the requested order.
+	seen := make(map[uuid.UUID]bool, len(input.IDs))
+	ids := make([]uuid.UUID, 0, len(input.IDs))
+	for _, id := range input.IDs {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+
+	var bills []models.PurchaseBill
+	if err := utils.DB.Where("user_id = ? AND id IN ?", userID, ids).
+		Preload("Party").
+		Preload("Items").
+		Find(&bills).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load purchase bills"})
+		return
+	}
+
+	byID := make(map[uuid.UUID]*models.PurchaseBill, len(bills))
+	for i := range bills {
+		byID[bills[i].ID] = &bills[i]
+	}
+
+	c.Header("Content-Type", "application/zip")
+	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="purchase-invoices_%s.zip"`, time.Now().Format("20060102-150405")))
+
+	zw := zip.NewWriter(c.Writer)
+	manifest := bytes.NewBuffer(nil)
+	manifest.WriteString("bill_number,party,reason\n")
+	skipped := 0
+	for _, id := range ids {
+		bill, ok := byID[id]
+		if !ok {
+			fmt.Fprintf(manifest, "%s,,%s\n", id.String(), "not found")
+			skipped++
+			continue
+		}
+		pdfBytes, err := buildPurchaseBillPDF(bill)
+		if err != nil {
+			fmt.Fprintf(manifest, "%s,%s,%s\n",
+				sanitizeCSVField(bill.BillNumber),
+				sanitizeCSVField(bill.Party.Name),
+				"pdf generation failed")
+			skipped++
+			continue
+		}
+		name := sanitizeFilename(bill.BillNumber)
+		if name == "" {
+			name = bill.ID.String()
+		}
+		w, err := zw.Create(fmt.Sprintf("Purchase_Invoice_%s.pdf", name))
+		if err != nil {
+			fmt.Fprintf(manifest, "%s,%s,%s\n",
+				sanitizeCSVField(bill.BillNumber),
+				sanitizeCSVField(bill.Party.Name),
+				"zip write failed")
+			skipped++
+			continue
+		}
+		if _, err := w.Write(pdfBytes); err != nil {
+			fmt.Fprintf(manifest, "%s,%s,%s\n",
+				sanitizeCSVField(bill.BillNumber),
+				sanitizeCSVField(bill.Party.Name),
+				"zip write failed")
+			skipped++
+		}
+	}
+	if skipped > 0 {
+		if w, err := zw.Create("_skipped.csv"); err == nil {
+			w.Write(manifest.Bytes())
+		}
+	}
+	zw.Close()
 }
 
 type LabelConfig struct {
@@ -2089,7 +2203,7 @@ func generateThermalPurchaseLabel(item models.PurchaseBillItem, size BarcodeLabe
 		name, mrpCell, item.SalePrice)
 }
 
-// ParseBillWithAI uses Gemini to parse purchase bill/invoice from image
+// ParseBillWithAI uses the store's AI provider to parse a purchase bill/invoice image or PDF
 func ParseBillWithAI(c *gin.Context) {
 	userID := c.MustGet("user_id").(uuid.UUID)
 	fmt.Println("[ParseBillWithAI] Received request from user:", userID)
@@ -2109,13 +2223,11 @@ func ParseBillWithAI(c *gin.Context) {
 		return
 	}
 
-	if business.GeminiAPIKey == "" {
-		fmt.Println("[ParseBillWithAI] ERROR: Gemini API key not configured")
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Gemini API key not configured. Please add it in business settings."})
+	cfg, err := activeAIConfig(business)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-
-	apiKey := business.GeminiAPIKey
 
 	// Get uploaded file
 	file, err := c.FormFile("image")
@@ -2144,9 +2256,6 @@ func ParseBillWithAI(c *gin.Context) {
 	}
 	fmt.Println("[ParseBillWithAI] File read successfully. Bytes:", len(imageBytes))
 
-	// Convert to base64
-	base64Image := base64.StdEncoding.EncodeToString(imageBytes)
-
 	// Determine MIME type
 	mimeType := "image/jpeg"
 	if strings.HasSuffix(strings.ToLower(file.Filename), ".png") {
@@ -2157,7 +2266,7 @@ func ParseBillWithAI(c *gin.Context) {
 		mimeType = "application/pdf"
 	}
 
-	// Call Gemini API with the image
+	// Ask the AI provider to read the bill
 	prompt := `You are an expert at extracting data from purchase bills and invoices. Analyze this document and extract all the information.
 
 IMPORTANT: Return ONLY a valid JSON object. No markdown, no explanations, no extra text.
@@ -2214,90 +2323,24 @@ If you cannot extract the data or there's an error, return:
 
 Return ONLY the JSON, nothing else.`
 
-	requestBody := map[string]interface{}{
-		"contents": []map[string]interface{}{
-			{
-				"parts": []map[string]interface{}{
-					{
-						"text": prompt,
-					},
-					{
-						"inline_data": map[string]interface{}{
-							"mime_type": mimeType,
-							"data":      base64Image,
-						},
-					},
-				},
-			},
-		},
-	}
-
-	jsonBody, err := json.Marshal(requestBody)
+	fmt.Println("[ParseBillWithAI] Calling", cfg.label(), "model", cfg.model())
+	text, err := aiGenerate(c.Request.Context(), cfg, prompt, &aiAttachment{
+		MimeType: mimeType,
+		Filename: file.Filename,
+		Data:     imageBytes,
+	})
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create request"})
+		fmt.Println("[ParseBillWithAI] ERROR: AI call failed:", err)
+		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
 		return
 	}
-
-	req, err := http.NewRequest("POST", "https://generativelanguage.googleapis.com/v1/models/gemini-2.5-flash:generateContent?key="+apiKey, bytes.NewBuffer(jsonBody))
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create request"})
-		return
-	}
-
-	req.Header.Set("Content-Type", "application/json")
-
-	client := &http.Client{}
-	fmt.Println("[ParseBillWithAI] Calling Gemini API...")
-	resp, err := client.Do(req)
-	if err != nil {
-		fmt.Println("[ParseBillWithAI] ERROR: Failed to call Gemini API:", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to call Gemini API"})
-		return
-	}
-	defer resp.Body.Close()
-
-	bodyBytes, _ := io.ReadAll(resp.Body)
-	fmt.Println("[ParseBillWithAI] Gemini API status:", resp.StatusCode, "response:", string(bodyBytes))
-
-	if resp.StatusCode != http.StatusOK {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Gemini API error: %s", string(bodyBytes))})
-		return
-	}
-
-	// Re-create reader for decoder since we already consumed the body
-	resp.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
-
-	var geminiResponse struct {
-		Candidates []struct {
-			Content struct {
-				Parts []struct {
-					Text string `json:"text"`
-				} `json:"parts"`
-			} `json:"content"`
-		} `json:"candidates"`
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&geminiResponse); err != nil {
-		fmt.Println("[ParseBillWithAI] ERROR: Failed to decode Gemini response:", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to parse Gemini response"})
-		return
-	}
-	fmt.Println("[ParseBillWithAI] Gemini candidates:", len(geminiResponse.Candidates))
-
-	if len(geminiResponse.Candidates) == 0 || len(geminiResponse.Candidates[0].Content.Parts) == 0 {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "No response from Gemini"})
-		return
-	}
-
-	// Extract text from response
-	text := strings.TrimSpace(geminiResponse.Candidates[0].Content.Parts[0].Text)
-	fmt.Println("[ParseBillWithAI] Raw Gemini text length:", len(text))
+	fmt.Println("[ParseBillWithAI] Raw AI text length:", len(text))
 
 	// Try to extract JSON from the text (in case AI added markdown)
 	text = extractJSON(text)
 	fmt.Println("[ParseBillWithAI] Extracted JSON length:", len(text))
 
-	// Parse the JSON response from Gemini
+	// Parse the JSON response from the AI provider
 	var aiResponse struct {
 		Status string `json:"status"`
 		Data   struct {
@@ -2324,7 +2367,7 @@ Return ONLY the JSON, nothing else.`
 
 	if err := json.Unmarshal([]byte(text), &aiResponse); err != nil {
 		fmt.Println("[ParseBillWithAI] ERROR: JSON unmarshal failed:", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to parse Gemini result as JSON", "raw_response": text})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to parse " + cfg.label() + " result as JSON", "raw_response": text})
 		return
 	}
 	fmt.Println("[ParseBillWithAI] AI response status:", aiResponse.Status)

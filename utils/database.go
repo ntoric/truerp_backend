@@ -79,6 +79,7 @@ func allApplicationModels() []interface{} {
 	return []interface{}{
 		&models.User{},
 		&models.Store{},
+		&models.UserStore{},
 		&models.Business{},
 		&models.Invoice{},
 		&models.InvoiceItem{},
@@ -112,7 +113,10 @@ func allApplicationModels() []interface{} {
 		&models.DeliveryChallanItem{},
 		&models.Party{},
 		&models.LoyaltySettings{},
+		&models.LoyaltyCategory{},
 		&models.LoyaltyTransaction{},
+		&models.LoyaltyCardDesign{},
+		&models.LoyaltyCard{},
 		&models.SalesReturn{},
 		&models.SalesReturnItem{},
 		&models.PurchaseReturn{},
@@ -134,6 +138,7 @@ func allApplicationModels() []interface{} {
 		&models.PrintSettings{},
 		&models.WeighingScaleSettings{},
 		&models.Reminder{},
+		&models.AttendanceReminderSettings{},
 		&models.Notification{},
 		&models.NotificationTemplate{},
 		&models.NotificationPreference{},
@@ -151,7 +156,9 @@ func allApplicationModels() []interface{} {
 		&models.POSDraft{},
 		&models.MediaFile{},
 		&models.DeveloperSettings{},
+		&models.AIProviderConfig{},
 		&models.PageFeatureSettings{},
+		&models.SaleDiscountSettings{},
 		&models.AuditLog{},
 		&models.Role{},
 		&models.Permission{},
@@ -161,6 +168,7 @@ func allApplicationModels() []interface{} {
 		&models.StockDailySnapshot{},
 		&models.StockSnapshotMeta{},
 		&models.StockOpeningOverride{},
+		&models.DailyStockSummaryLog{},
 		&models.TaxPeriod{},
 		&models.InputTaxCredit{},
 		&models.GSTFilingStatus{},
@@ -176,6 +184,10 @@ func allApplicationModels() []interface{} {
 		&models.StatementTransaction{},
 		&models.CustomerPortalSettings{},
 		&models.CustomerPortalAccess{},
+		&models.B2BShopSettings{},
+		&models.B2BCatalogItem{},
+		&models.B2BOrder{},
+		&models.B2BOrderItem{},
 		&models.SupportTicket{},
 		&models.SupportRequest{},
 		&models.SupportRequestReply{},
@@ -189,10 +201,19 @@ func allApplicationModels() []interface{} {
 		&models.EmailRecipient{},
 		&models.WhatsAppMarketing{},
 		&models.WhatsAppRecipient{},
+		&models.WhatsAppInvoiceSettings{},
+		&models.WhatsAppInvoiceLog{},
+		&models.TelegramSettings{},
+		&models.TelegramMessageLog{},
+		&models.PartyStatementSettings{},
+		&models.PartyStatementLog{},
+		&models.PartyStatementSchedule{},
+		&models.PartyStatementExclusion{},
 		&models.IPRestriction{},
 		&models.DataBackup{},
 		&models.GDPRRequest{},
 		&models.DailyReportEmailSettings{},
+		&models.PartyBalanceReportEmailSettings{},
 		&models.DailyProfitEntry{},
 		&models.DBMaintenanceSettings{},
 		&models.DBBackupSettings{},
@@ -243,6 +264,57 @@ func runRawMigrations(db *gorm.DB) {
 	BackfillProductPLUs(db)
 	backfillInvoiceSourceLinks(db)
 	backfillPartyOpeningBalances(db)
+	resetInvoicePartyBalanceToggle(db)
+	backfillWhatsAppGatewayFromDeveloperSettings(db)
+}
+
+// resetInvoicePartyBalanceToggle turns off theme_settings.show_party_balance
+// in every saved invoice customization, once. The toggle used to default to
+// true but was never rendered, so most saved settings carry a "true" nobody
+// chose. Now that invoices actually print the party balance, the option is
+// opt-in per store; clearing the stale value keeps existing invoices looking
+// exactly as before until a store enables it. Tracked in data_repairs.
+func resetInvoicePartyBalanceToggle(db *gorm.DB) {
+	if !db.Migrator().HasTable(&models.InvoiceSettings{}) {
+		return
+	}
+	if err := db.Exec(`CREATE TABLE IF NOT EXISTS data_repairs (
+		name VARCHAR(200) PRIMARY KEY,
+		applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`).Error; err != nil {
+		log.Printf("resetInvoicePartyBalanceToggle: create marker table failed: %v", err)
+		return
+	}
+	const marker = "invoice_party_balance_opt_in_v1"
+	var applied int64
+	if err := db.Raw(`SELECT COUNT(*) FROM data_repairs WHERE name = ?`, marker).Scan(&applied).Error; err != nil {
+		log.Printf("resetInvoicePartyBalanceToggle: marker check failed: %v", err)
+		return
+	}
+	if applied > 0 {
+		return
+	}
+	var rows []models.InvoiceSettings
+	if err := db.Select("id", "customization").Where("customization IS NOT NULL AND customization <> ''").Find(&rows).Error; err != nil {
+		log.Printf("resetInvoicePartyBalanceToggle: load failed: %v", err)
+		return
+	}
+	for _, row := range rows {
+		custom := ParseInvoiceTemplateCustomization(row.Customization)
+		if !custom.ThemeSettings.ShowPartyBalance {
+			continue
+		}
+		custom.ThemeSettings.ShowPartyBalance = false
+		encoded := EncodeInvoiceTemplateCustomization(custom)
+		if encoded == "" {
+			continue
+		}
+		if err := db.Model(&models.InvoiceSettings{}).Where("id = ?", row.ID).
+			Update("customization", encoded).Error; err != nil {
+			log.Printf("resetInvoicePartyBalanceToggle: update %s failed: %v", row.ID, err)
+			return
+		}
+	}
+	db.Exec(`INSERT INTO data_repairs (name) VALUES (?)`, marker)
 }
 
 // backfillPartyOpeningBalances repairs parties whose opening_balance was

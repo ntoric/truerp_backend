@@ -1,7 +1,10 @@
 package controllers
 
 import (
+	"archive/zip"
+	"bytes"
 	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"strconv"
@@ -162,11 +165,17 @@ func CreateInvoice(c *gin.Context) {
 		Notes                 string                    `json:"notes"`
 		Terms                 string                    `json:"terms"`
 		IsInterState          bool                      `json:"is_inter_state"`
+		PlaceOfSupply         string                    `json:"place_of_supply"`
+		ReverseCharge         bool                      `json:"reverse_charge"`
+		ShippingAddress       string                    `json:"shipping_address"`
+		OriginalInvoiceNumber string                    `json:"original_invoice_number"`
+		OriginalInvoiceDate   *models.FlexibleTime      `json:"original_invoice_date"`
 		EWayBillRequired      bool                      `json:"eway_bill_required"`
 		InvoiceDiscount       float64                   `json:"invoice_discount"`
 		AdditionalCharges     float64                   `json:"additional_charges"`
 		AdditionalChargeItems []models.AdditionalCharge `json:"additional_charge_items"`
 		LoyaltyPointsRedeemed int64                     `json:"loyalty_points_redeemed"`
+		LoyaltyCashRedeemed   float64                   `json:"loyalty_cash_redeemed"`
 		IsPOS                 bool                      `json:"is_pos"`
 		ClientSaleID          *uuid.UUID                `json:"client_sale_id"`
 		PosSessionID          *uuid.UUID                `json:"pos_session_id"`
@@ -182,6 +191,7 @@ func CreateInvoice(c *gin.Context) {
 			UnitPrice   models.FlexibleFloat `json:"unit_price"`
 			Discount    models.FlexibleFloat `json:"discount"`
 			TaxRate     models.FlexibleFloat `json:"tax_rate"`
+			CessRate    models.FlexibleFloat `json:"cess_rate"`
 			Unit        string               `json:"unit"`
 			HSNCode     string               `json:"hsn_code"`
 			BatchNo     string               `json:"batch_no"`
@@ -205,6 +215,11 @@ func CreateInvoice(c *gin.Context) {
 			c.JSON(http.StatusOK, existing)
 			return
 		}
+	}
+
+	if msg := checkMaxInvoiceDiscount(c, input.InvoiceDiscount, 0); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		return
 	}
 
 	if input.PartyID == uuid.Nil {
@@ -254,6 +269,18 @@ func CreateInvoice(c *gin.Context) {
 
 	resolvedSessionID := resolvePOSSessionID(userID, input.PosSessionID, input.SessionOpeningCash)
 
+	// Place of supply defaults to the buyer's state code (or the seller's when
+	// the buyer has none) so GST documents carry it even when not submitted.
+	placeOfSupply := strings.TrimSpace(input.PlaceOfSupply)
+	if placeOfSupply == "" {
+		var business models.Business
+		sellerState := ""
+		if err := utils.DB.Select("state_code").Where("user_id = ?", userID).First(&business).Error; err == nil {
+			sellerState = business.StateCode
+		}
+		placeOfSupply = utils.DeterminePlaceOfSupply(partyStateCode(party), sellerState)
+	}
+
 	invoice := models.Invoice{
 		ID:                    uuid.New(),
 		UserID:                userID,
@@ -270,6 +297,11 @@ func CreateInvoice(c *gin.Context) {
 		Notes:                 input.Notes,
 		Terms:                 input.Terms,
 		IsInterState:          input.IsInterState,
+		PlaceOfSupply:         placeOfSupply,
+		ReverseCharge:         input.ReverseCharge,
+		ShippingAddress:       input.ShippingAddress,
+		OriginalInvoiceNumber: input.OriginalInvoiceNumber,
+		OriginalInvoiceDate:   input.OriginalInvoiceDate.Ptr(),
 		EWayBillRequired:      input.EWayBillRequired,
 		InvoiceDiscount:       input.InvoiceDiscount,
 		AdditionalCharges:     input.AdditionalCharges,
@@ -287,18 +319,20 @@ func CreateInvoice(c *gin.Context) {
 	}
 
 	// Calculate totals
-	var subTotal, discountTotal, taxTotal, cgstTotal, sgstTotal, igstTotal float64
+	var subTotal, discountTotal, taxTotal, cgstTotal, sgstTotal, igstTotal, cessTotal float64
 	for _, item := range input.Items {
 		qty := item.Quantity.Float64()
 		unitPrice := item.UnitPrice.Float64()
 		discount := item.Discount.Float64()
 		// Billing is tax-free: the item tax rate is ignored.
 		taxRate := 0.0
+		cessRate := item.CessRate.Float64()
 
 		itemTotal := qty * unitPrice
 		itemDiscount := itemTotal * (discount / 100)
 		taxableAmount := itemTotal - itemDiscount
 		itemTax := taxableAmount * (taxRate / 100)
+		cessAmount := taxableAmount * (cessRate / 100)
 
 		var cgst, sgst, igst float64
 		if input.IsInterState {
@@ -320,7 +354,9 @@ func CreateInvoice(c *gin.Context) {
 			CGST:        cgst,
 			SGST:        sgst,
 			IGST:        igst,
-			Total:       taxableAmount + cgst + sgst + igst,
+			CessRate:    cessRate,
+			CessAmount:  cessAmount,
+			Total:       taxableAmount + cgst + sgst + igst + cessAmount,
 			HSNCode:     item.HSNCode,
 			BatchNo:     strings.TrimSpace(item.BatchNo),
 			ExpDate:     item.ExpDate.Ptr(),
@@ -332,14 +368,29 @@ func CreateInvoice(c *gin.Context) {
 		cgstTotal += cgst
 		sgstTotal += sgst
 		igstTotal += igst
+		cessTotal += cessAmount
 	}
 
-	total := subTotal - discountTotal + cgstTotal + sgstTotal + igstTotal - input.InvoiceDiscount + input.AdditionalCharges
+	total := subTotal - discountTotal + cgstTotal + sgstTotal + igstTotal + cessTotal - input.InvoiceDiscount + input.AdditionalCharges
 	preLoyaltyTotal := total
 
 	loyaltySettings, _ := GetOrCreateLoyaltySettings(userID)
 	var loyaltyDiscount float64
-	if input.LoyaltyPointsRedeemed > 0 {
+	if IsCashLoyalty(loyaltySettings) {
+		// Cash mode: redemption is a ₹ amount from the cashback wallet.
+		input.LoyaltyPointsRedeemed = 0
+		if input.LoyaltyCashRedeemed > 0 {
+			var redeemErr error
+			loyaltyDiscount, redeemErr = ComputeLoyaltyCashRedemption(loyaltySettings, &party, total, input.LoyaltyCashRedeemed)
+			if redeemErr != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"error": redeemErr.Error()})
+				return
+			}
+			total -= loyaltyDiscount
+		}
+		input.LoyaltyCashRedeemed = loyaltyDiscount
+	} else if input.LoyaltyPointsRedeemed > 0 {
+		input.LoyaltyCashRedeemed = 0
 		var redeemErr error
 		loyaltyDiscount, redeemErr = ComputeLoyaltyRedemption(loyaltySettings, &party, total, input.LoyaltyPointsRedeemed)
 		if redeemErr != nil {
@@ -364,11 +415,13 @@ func CreateInvoice(c *gin.Context) {
 	invoice.InvoiceDiscount = input.InvoiceDiscount
 	invoice.AdditionalCharges = input.AdditionalCharges
 	invoice.LoyaltyPointsRedeemed = input.LoyaltyPointsRedeemed
+	invoice.LoyaltyCashRedeemed = input.LoyaltyCashRedeemed
 	invoice.LoyaltyDiscount = loyaltyDiscount
 	invoice.TaxTotal = taxTotal
 	invoice.CGSTTotal = cgstTotal
 	invoice.SGSTTotal = sgstTotal
 	invoice.IGSTTotal = igstTotal
+	invoice.CessTotal = cessTotal
 	invoice.RoundOff = roundOff
 	invoice.TotalAmount = roundedTotal
 
@@ -448,8 +501,10 @@ func CreateInvoice(c *gin.Context) {
 
 	fmt.Printf("[DEBUG] CreateInvoice - Invoice created successfully: %s\n", invoice.ID)
 
-	// Update party balance
-	utils.DB.Model(&party).Update("balance", party.Balance+invoice.TotalAmount)
+	// Update party balance. Atomic increment — the linked payment-in above
+	// already subtracted AmountPaid, so an absolute set from the stale
+	// party.Balance snapshot would silently erase it.
+	utils.DB.Model(&party).Update("balance", gorm.Expr("balance + ?", invoicePartyDebit(&invoice)))
 
 	// Log invoice creation
 	CreateAuditLog(
@@ -473,6 +528,12 @@ func CreateInvoice(c *gin.Context) {
 	)
 
 	attachInvoicePaymentSplits(utils.DB, &invoice)
+
+	// Store-configured WhatsApp purchase summary + invoice PDF (async).
+	queueInvoiceWhatsApp(userID, &invoice)
+	// Store-configured Telegram invoice to customer + owner alert (async).
+	queueInvoiceTelegram(userID, &invoice)
+
 	c.JSON(http.StatusCreated, invoice)
 }
 
@@ -492,6 +553,10 @@ func UpdateInvoice(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Invoice not found"})
 		return
 	}
+	if invoice.Status == "cancelled" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "A cancelled invoice cannot be edited"})
+		return
+	}
 
 	var input struct {
 		InvoiceNumber         string                    `json:"invoice_number"`
@@ -502,6 +567,11 @@ func UpdateInvoice(c *gin.Context) {
 		PaymentTerms          int                       `json:"payment_terms"`
 		Status                string                    `json:"status"`
 		IsInterState          bool                      `json:"is_inter_state"`
+		PlaceOfSupply         string                    `json:"place_of_supply"`
+		ReverseCharge         *bool                     `json:"reverse_charge"`
+		ShippingAddress       *string                   `json:"shipping_address"`
+		OriginalInvoiceNumber *string                   `json:"original_invoice_number"`
+		OriginalInvoiceDate   *models.FlexibleTime      `json:"original_invoice_date"`
 		PaymentMode           string                    `json:"payment_mode"`
 		AmountPaid            float64                   `json:"amount_paid"`
 		PaymentSplits         []models.PaymentSplit     `json:"payment_splits"`
@@ -521,6 +591,7 @@ func UpdateInvoice(c *gin.Context) {
 			UnitPrice   models.FlexibleFloat `json:"unit_price"`
 			Discount    models.FlexibleFloat `json:"discount"`
 			TaxRate     models.FlexibleFloat `json:"tax_rate"`
+			CessRate    models.FlexibleFloat `json:"cess_rate"`
 			Unit        string               `json:"unit"`
 			HSNCode     string               `json:"hsn_code"`
 			BatchNo     string               `json:"batch_no"`
@@ -531,6 +602,11 @@ func UpdateInvoice(c *gin.Context) {
 	if err := c.ShouldBindJSON(&input); err != nil {
 		fmt.Printf("[DEBUG] UpdateInvoice - JSON bind error: %v\n", err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if msg := checkMaxInvoiceDiscount(c, input.InvoiceDiscount, invoice.InvoiceDiscount); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
 		return
 	}
 
@@ -562,6 +638,7 @@ func UpdateInvoice(c *gin.Context) {
 	attachInvoicePaymentSplits(utils.DB, &invoice)
 	previousInvoice := invoiceCashSnapshot(invoice)
 	previousStatus := invoice.Status
+	previousTotal := invoice.TotalAmount
 
 	// Reverse previously applied sale stock before rewriting items
 	reverseInvoiceSaleStock(userID, invoice.ID)
@@ -597,6 +674,23 @@ func UpdateInvoice(c *gin.Context) {
 	invoice.Notes = input.Notes
 	invoice.Terms = input.Terms
 	invoice.InvoiceDiscount = input.InvoiceDiscount
+	// GST detail fields are only overwritten when the request carries them so
+	// edits from clients that don't send these keys keep the stored values.
+	if input.PlaceOfSupply != "" {
+		invoice.PlaceOfSupply = strings.TrimSpace(input.PlaceOfSupply)
+	}
+	if input.ReverseCharge != nil {
+		invoice.ReverseCharge = *input.ReverseCharge
+	}
+	if input.ShippingAddress != nil {
+		invoice.ShippingAddress = *input.ShippingAddress
+	}
+	if input.OriginalInvoiceNumber != nil {
+		invoice.OriginalInvoiceNumber = *input.OriginalInvoiceNumber
+	}
+	if input.OriginalInvoiceDate != nil {
+		invoice.OriginalInvoiceDate = input.OriginalInvoiceDate.Ptr()
+	}
 	if input.AdditionalChargeItems != nil {
 		// Labelled rows are authoritative; keep the aggregate in sync.
 		if len(chargeItems) == 0 {
@@ -613,7 +707,7 @@ func UpdateInvoice(c *gin.Context) {
 	// Delete old items and recreate
 	utils.DB.Where("invoice_id = ?", invoice.ID).Delete(&models.InvoiceItem{})
 
-	var subTotal, discountTotal, cgstTotal, sgstTotal, igstTotal float64
+	var subTotal, discountTotal, cgstTotal, sgstTotal, igstTotal, cessTotal float64
 	invoice.Items = nil
 	for _, item := range input.Items {
 		qty := item.Quantity.Float64()
@@ -621,11 +715,13 @@ func UpdateInvoice(c *gin.Context) {
 		disc := item.Discount.Float64()
 		// Billing is tax-free: the item tax rate is ignored.
 		tax := 0.0
+		cessRate := item.CessRate.Float64()
 
 		itemTotal := qty * price
 		itemDiscount := itemTotal * (disc / 100)
 		taxable := itemTotal - itemDiscount
 		itemTax := taxable * (tax / 100)
+		cessAmount := taxable * (cessRate / 100)
 
 		var cgst, sgst, igst float64
 		if invoice.IsInterState {
@@ -648,7 +744,9 @@ func UpdateInvoice(c *gin.Context) {
 			CGST:        cgst,
 			SGST:        sgst,
 			IGST:        igst,
-			Total:       taxable + cgst + sgst + igst,
+			CessRate:    cessRate,
+			CessAmount:  cessAmount,
+			Total:       taxable + cgst + sgst + igst + cessAmount,
 			HSNCode:     item.HSNCode,
 			BatchNo:     strings.TrimSpace(item.BatchNo),
 			ExpDate:     item.ExpDate.Ptr(),
@@ -659,6 +757,7 @@ func UpdateInvoice(c *gin.Context) {
 		cgstTotal += cgst
 		sgstTotal += sgst
 		igstTotal += igst
+		cessTotal += cessAmount
 	}
 
 	invoice.SubTotal = subTotal
@@ -666,9 +765,10 @@ func UpdateInvoice(c *gin.Context) {
 	invoice.CGSTTotal = cgstTotal
 	invoice.SGSTTotal = sgstTotal
 	invoice.IGSTTotal = igstTotal
+	invoice.CessTotal = cessTotal
 	invoice.TaxTotal = cgstTotal + sgstTotal + igstTotal
 
-	totalBeforeRound := subTotal - discountTotal + invoice.TaxTotal - invoice.InvoiceDiscount + invoice.AdditionalCharges
+	totalBeforeRound := subTotal - discountTotal + invoice.TaxTotal + cessTotal - invoice.InvoiceDiscount + invoice.AdditionalCharges
 	roundOff := math.Round(totalBeforeRound) - totalBeforeRound
 	invoice.RoundOff = roundOff
 	invoice.TotalAmount = math.Round(totalBeforeRound)
@@ -682,6 +782,15 @@ func UpdateInvoice(c *gin.Context) {
 	}
 	normalizeInvoicePaymentStatus(&invoice)
 
+	// A PUT can also flip the invoice to cancelled (PATCH /status is the
+	// preferred path because it collects a reason); stamp it the same way
+	// so reports and previews can tell who cancelled and when.
+	if previousStatus != "cancelled" && invoice.Status == "cancelled" && invoice.CancelledAt == nil {
+		now := time.Now()
+		invoice.CancelledAt = &now
+		invoice.CancelledBy = userName
+	}
+
 	if err := utils.DB.Save(&invoice).Error; err != nil {
 		fmt.Printf("[DEBUG] UpdateInvoice - DB update error: %v\n", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update invoice"})
@@ -690,9 +799,46 @@ func UpdateInvoice(c *gin.Context) {
 
 	applyInvoiceSaleStock(userID, &invoice)
 
-	if err := resyncLinkedInvoicePayments(utils.DB, userID, &previousInvoice, &invoice); err != nil {
+	// A status flip to cancelled reverses the linked payments the same way
+	// PATCH /status does; resyncing on top would rewrite the rows that were
+	// just cancelled.
+	if previousStatus != "cancelled" && invoice.Status == "cancelled" {
+		if err := cancelLinkedInvoicePayments(userID, &invoice, invoice.CancelReason, userName); err != nil {
+			fmt.Printf("[DEBUG] UpdateInvoice - cancel payments error: %v\n", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Invoice updated but failed to cancel linked payments"})
+			return
+		}
+		invoice.AmountPaid = 0
+		if err := syncInvoiceLoyaltyOnStatusChange(utils.DB, userID, &invoice, previousStatus); err != nil {
+			fmt.Printf("[DEBUG] UpdateInvoice - loyalty reversal error: %v\n", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Invoice cancelled but failed to reverse loyalty"})
+			return
+		}
+	} else if err := resyncLinkedInvoicePayments(utils.DB, userID, &previousInvoice, &invoice); err != nil {
 		fmt.Printf("[DEBUG] UpdateInvoice - payment resync error: %v\n", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Invoice updated but failed to update cash/bank"})
+		return
+	}
+
+	// Keep the party balance in step with the invoice's debit leg: the total
+	// may have changed, the invoice may have moved parties, or it may have
+	// been cancelled/reinstated.
+	prevDebit := previousTotal
+	if previousStatus == "cancelled" {
+		prevDebit = 0
+	}
+	newDebit := invoicePartyDebit(&invoice)
+	if err := utils.DB.Transaction(func(tx *gorm.DB) error {
+		if previousInvoice.PartyID == invoice.PartyID {
+			return adjustPartyBalance(tx, userID, invoice.PartyID, newDebit-prevDebit)
+		}
+		if err := adjustPartyBalance(tx, userID, previousInvoice.PartyID, -prevDebit); err != nil {
+			return err
+		}
+		return adjustPartyBalance(tx, userID, invoice.PartyID, newDebit)
+	}); err != nil {
+		fmt.Printf("[DEBUG] UpdateInvoice - party balance error: %v\n", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Invoice updated but failed to update party balance"})
 		return
 	}
 
@@ -772,7 +918,9 @@ func DeleteInvoice(c *gin.Context) {
 		return
 	}
 
-	// Restore sold stock quantities but keep stock transaction history.
+	// Restore sold stock quantities; the invoice's stock ledger entries are
+	// removed inside the transaction below — keeping them would leave live
+	// stock above what the ledger explains and inflate the snapshot baseline.
 	restoreInvoiceSaleStockQuantities(userID, invoice.ID)
 
 	tx := utils.DB.Begin()
@@ -788,15 +936,26 @@ func DeleteInvoice(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to reverse accounting entries"})
 		return
 	}
-	if err := reverseLoyaltyForInvoice(tx, userID, &party, &invoice); err != nil {
+	// No-op when cancellation already reversed it (ledger net is 0).
+	if err := reverseLoyaltyForInvoice(tx, userID, &party, &invoice, "deletion"); err != nil {
 		tx.Rollback()
 		fmt.Printf("[DEBUG] DeleteInvoice - loyalty reversal error: %v\n", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to reverse loyalty points"})
 		return
 	}
-	if err := tx.Model(&party).Update("balance", party.Balance-invoice.TotalAmount).Error; err != nil {
+	if err := tx.Model(&party).Update("balance", gorm.Expr("balance - ?", invoicePartyDebit(&invoice))).Error; err != nil {
 		tx.Rollback()
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update party balance"})
+		return
+	}
+	// The invoice's stock entries must die with it — they were generated by
+	// this invoice, so deleting it while keeping them orphans the ledger.
+	if err := tx.Where(
+		"user_id = ? AND reference_id = ? AND reference_type = ?",
+		userID, invoice.ID, "invoice",
+	).Delete(&models.StockEntry{}).Error; err != nil {
+		tx.Rollback()
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to remove stock entries"})
 		return
 	}
 	if err := tx.Delete(&invoice).Error; err != nil {
@@ -851,6 +1010,9 @@ func invoiceListFilters(c *gin.Context) func(*gorm.DB) *gorm.DB {
 		if status := c.Query("status"); status != "" {
 			db = db.Where("status = ?", status)
 		}
+		if partyID := c.Query("party_id"); partyID != "" {
+			db = db.Where("party_id = ?", partyID)
+		}
 		return db
 	}
 }
@@ -897,6 +1059,7 @@ func GenerateInvoicePDF(c *gin.Context) {
 	if err := utils.DB.Where("user_id = ? AND id = ?", userID, id).
 		Preload("Party").
 		Preload("Items").
+		Preload("Items.Product").
 		First(&invoice).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Invoice not found"})
 		return
@@ -904,16 +1067,112 @@ func GenerateInvoicePDF(c *gin.Context) {
 	attachInvoicePaymentSplits(utils.DB, &invoice)
 
 	settings := loadPrintSettings(userID)
-	var business models.Business
-	_ = utils.DB.Where("user_id = ?", userID).First(&business)
+	storeID, _ := currentStoreID(c)
+	business := resolveSellerBusiness(userID, &storeID)
 
 	pdfBytes, err := buildInvoiceDocumentPDF(invoice, &business, settings)
 	if err != nil {
+		log.Printf("GenerateInvoicePDF: invoice %s: %v", invoice.ID, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate invoice PDF"})
 		return
 	}
 
 	c.Header("Content-Type", "application/pdf")
-	c.Header("Content-Disposition", fmt.Sprintf("inline; filename=\"Invoice_%s.pdf\"", invoice.InvoiceNumber))
+	c.Header("Content-Disposition", fmt.Sprintf("inline; filename=%q", invoiceDownloadFilename(invoice.InvoiceNumber, invoice.Party.Name, invoice.ID.String())))
 	c.Data(http.StatusOK, "application/pdf", pdfBytes)
+}
+
+// DownloadInvoicesPDFZip streams a ZIP containing one PDF per requested
+// invoice. At most the user's configured bulk-download limit (default 25) may
+// be requested at once; unknown ids or PDF failures are reported in a
+// _skipped.csv manifest inside the ZIP.
+func DownloadInvoicesPDFZip(c *gin.Context) {
+	userID := c.MustGet("user_id").(uuid.UUID)
+
+	var input struct {
+		IDs []uuid.UUID `json:"ids" binding:"required,min=1"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	limit := bulkDownloadLimit(userID)
+	if len(input.IDs) > limit {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": fmt.Sprintf("You can download up to %d invoices at once", limit),
+			"limit": limit,
+		})
+		return
+	}
+
+	// De-duplicate while preserving the requested order.
+	seen := make(map[uuid.UUID]bool, len(input.IDs))
+	ids := make([]uuid.UUID, 0, len(input.IDs))
+	for _, id := range input.IDs {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+
+	var invoices []models.Invoice
+	if err := utils.DB.Where("user_id = ? AND id IN ?", userID, ids).
+		Preload("Party").
+		Preload("Items").
+		Preload("Items.Product").
+		Find(&invoices).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load invoices"})
+		return
+	}
+	attachInvoicePaymentSplitsList(utils.DB, invoices)
+
+	byID := make(map[uuid.UUID]*models.Invoice, len(invoices))
+	for i := range invoices {
+		byID[invoices[i].ID] = &invoices[i]
+	}
+
+	settings := loadPrintSettings(userID)
+	storeID, _ := currentStoreID(c)
+	business := resolveSellerBusiness(userID, &storeID)
+
+	c.Header("Content-Type", "application/zip")
+	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="invoices_%s.zip"`, time.Now().Format("20060102-150405")))
+
+	zw := zip.NewWriter(c.Writer)
+	manifest := bytes.NewBuffer(nil)
+	manifest.WriteString("invoice_number,reason\n")
+	skipped := 0
+	for _, id := range ids {
+		inv, ok := byID[id]
+		if !ok {
+			fmt.Fprintf(manifest, "%s,%s\n", id.String(), "not found")
+			skipped++
+			continue
+		}
+		pdfBytes, err := buildInvoiceDocumentPDF(*inv, &business, settings)
+		if err != nil {
+			log.Printf("DownloadInvoicesPDFZip: invoice %s: %v", inv.ID, err)
+			fmt.Fprintf(manifest, "%s,%s\n", sanitizeCSVField(inv.InvoiceNumber), "pdf generation failed")
+			skipped++
+			continue
+		}
+		w, err := zw.Create(invoiceDownloadFilename(inv.InvoiceNumber, inv.Party.Name, inv.ID.String()))
+		if err != nil {
+			fmt.Fprintf(manifest, "%s,%s\n", sanitizeCSVField(inv.InvoiceNumber), "zip write failed")
+			skipped++
+			continue
+		}
+		if _, err := w.Write(pdfBytes); err != nil {
+			fmt.Fprintf(manifest, "%s,%s\n", sanitizeCSVField(inv.InvoiceNumber), "zip write failed")
+			skipped++
+		}
+	}
+	if skipped > 0 {
+		if w, err := zw.Create("_skipped.csv"); err == nil {
+			w.Write(manifest.Bytes())
+		}
+	}
+	zw.Close()
 }
