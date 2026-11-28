@@ -1009,6 +1009,28 @@ func SetupRoutes(r *gin.Engine) {
 		emailMarketing.POST("/:id/schedule", controllers.ScheduleEmailCampaign)
 	}
 
+	// Marketing campaigns (per store): multi-channel offers / promotions sent
+	// over the store's existing WhatsApp, Telegram, email and SMS connections.
+	marketing := r.Group("/api/v1/marketing")
+	marketing.Use(middleware.AuthRequired(), controllers.MarketingPageRequired())
+	{
+		marketing.GET("/channels", controllers.GetMarketingChannels)
+		marketing.GET("/stats", controllers.GetMarketingStats)
+		marketing.GET("/occasions", controllers.GetMarketingOccasions)
+		marketing.GET("/calendar", controllers.GetMarketingCalendar)
+		marketing.POST("/audience/preview", controllers.PreviewMarketingAudience)
+		marketing.POST("/test", controllers.TestMarketingMessage)
+		marketing.GET("/campaigns", controllers.ListMarketingCampaigns)
+		marketing.POST("/campaigns", controllers.CreateMarketingCampaign)
+		marketing.GET("/campaigns/:id", controllers.GetMarketingCampaign)
+		marketing.PUT("/campaigns/:id", controllers.UpdateMarketingCampaign)
+		marketing.DELETE("/campaigns/:id", controllers.DeleteMarketingCampaign)
+		marketing.POST("/campaigns/:id/send", controllers.SendMarketingCampaign)
+		marketing.POST("/campaigns/:id/cancel-schedule", controllers.CancelMarketingSchedule)
+		marketing.POST("/campaigns/:id/duplicate", controllers.DuplicateMarketingCampaign)
+		marketing.GET("/campaigns/:id/deliveries", controllers.GetMarketingDeliveries)
+	}
+
 	// WhatsApp Marketing routes
 	whatsappMarketing := r.Group("/api/v1/whatsapp-marketing")
 	whatsappMarketing.Use(middleware.AuthRequired())
@@ -1128,6 +1150,39 @@ func SetupRoutes(r *gin.Engine) {
 	announcements.Use(middleware.AuthRequired())
 	{
 		announcements.GET("/active", controllers.ListActiveAnnouncements)
+	}
+
+	// Subscription plans & store subscriptions (super admin backoffice).
+	adminSubscriptions := r.Group("/api/v1/admin/subscriptions")
+	adminSubscriptions.Use(middleware.AuthRequired(), middleware.SuperAdminRequired())
+	{
+		adminSubscriptions.GET("/overview", controllers.AdminSubscriptionOverview)
+		adminSubscriptions.GET("/billing-settings", controllers.AdminGetSubscriptionBillingSettings)
+		adminSubscriptions.PUT("/billing-settings", controllers.AdminUpdateSubscriptionBillingSettings)
+		adminSubscriptions.POST("/billing-settings/preview", controllers.AdminPreviewSubscriptionDocument)
+		adminSubscriptions.GET("/plans", controllers.AdminListSubscriptionPlans)
+		adminSubscriptions.POST("/plans", controllers.AdminCreateSubscriptionPlan)
+		adminSubscriptions.PUT("/plans/:id", controllers.AdminUpdateSubscriptionPlan)
+		adminSubscriptions.DELETE("/plans/:id", controllers.AdminDeleteSubscriptionPlan)
+		adminSubscriptions.GET("", controllers.AdminListSubscriptions)
+		adminSubscriptions.POST("", controllers.AdminCreateSubscription)
+		adminSubscriptions.GET("/:id", controllers.AdminGetSubscription)
+		adminSubscriptions.PATCH("/:id", controllers.AdminUpdateSubscription)
+		adminSubscriptions.POST("/:id/cancel", controllers.AdminCancelSubscription)
+		adminSubscriptions.POST("/:id/payments", controllers.AdminCreateSubscriptionPayment)
+		adminSubscriptions.DELETE("/:id/payments/:paymentId", controllers.AdminDeleteSubscriptionPayment)
+		adminSubscriptions.GET("/:id/cycles/:cycleId/invoice", controllers.AdminSubscriptionInvoicePDF)
+		adminSubscriptions.GET("/:id/payments/:paymentId/receipt", controllers.AdminSubscriptionReceiptPDF)
+	}
+
+	// My Plan: the active store's subscription and history (any store user).
+	myPlan := r.Group("/api/v1/my-plan")
+	myPlan.Use(middleware.AuthRequired(), controllers.MyPlanPageRequired())
+	{
+		myPlan.GET("", controllers.GetMyPlan)
+		myPlan.GET("/history", controllers.GetMyPlanHistory)
+		myPlan.GET("/invoices/:cycleId", controllers.MyPlanInvoicePDF)
+		myPlan.GET("/receipts/:paymentId", controllers.MyPlanReceiptPDF)
 	}
 
 	// Announcement publishing (super admin backoffice): CRUD + image upload.
