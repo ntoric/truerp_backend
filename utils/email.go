@@ -187,7 +187,7 @@ func SendEmailWithConfig(cfg EmailConfig, to, subject, body string) error {
 // dialSMTPConn opens a TCP connection to the SMTP server.
 // Port 465 uses implicit TLS (SMTPS); other ports use plain TCP and STARTTLS when available.
 func dialSMTPConn(cfg EmailConfig) (net.Conn, error) {
-	addr := fmt.Sprintf("%s:%d", cfg.Host, cfg.Port)
+	addr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
 	if cfg.Port == 465 {
 		conn, err := tls.Dial("tcp", addr, &tls.Config{ServerName: cfg.Host})
 		if err != nil {
