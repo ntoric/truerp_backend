@@ -1,0 +1,489 @@
+[
+  {
+    "name": "list_compliance_audit_logs",
+    "description": "Compliance audit trail of changes (who did what, when).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/compliance/audit-logs",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "create, update, delete, login…"
+        },
+        "entity_type": {
+          "type": "string"
+        },
+        "from_date": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to_date": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_compliance_audit_stats",
+    "description": "Counts of compliance audit events by action and entity.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/compliance/audit-logs/stats",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_permissions",
+    "description": "List every permission that can be granted to a role.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/compliance/permissions",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_roles",
+    "description": "List custom roles and their permissions.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/compliance/roles",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_role",
+    "description": "Create a custom role with a set of permissions.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/compliance/roles",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Permission keys from list_permissions"
+        }
+      },
+      "required": [
+        "name",
+        "permissions"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_role",
+    "description": "Update a custom role (name, description, active flag, permissions).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/compliance/roles/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "is_active": {
+          "type": "boolean"
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_role",
+    "description": "Delete a custom role.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/compliance/roles/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_ip_restrictions",
+    "description": "List IP allow/deny rules.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/compliance/ip-restrictions",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_ip_restriction",
+    "description": "Add an IP allow or deny rule. Careful: a wrong allow-list can lock users out.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/compliance/ip-restrictions",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ip_address": {
+          "type": "string",
+          "description": "IP or CIDR, e.g. 203.0.113.7 or 10.0.0.0/8"
+        },
+        "description": {
+          "type": "string"
+        },
+        "is_allowed": {
+          "type": "boolean",
+          "description": "true = allow, false = deny"
+        }
+      },
+      "required": [
+        "ip_address",
+        "is_allowed"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_ip_restriction",
+    "description": "Remove an IP allow/deny rule.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/compliance/ip-restrictions/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_compliance_backups",
+    "description": "List compliance data backups.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/compliance/backups",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_compliance_backup",
+    "description": "Create a compliance data backup.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/compliance/backups",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "full",
+            "incremental"
+          ]
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "restore_compliance_backup",
+    "description": "Restore data from a compliance backup. Overwrites current data — confirm with the user first.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/compliance/backups/:id/restore",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_gdpr_requests",
+    "description": "List data export/deletion (GDPR) requests.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/compliance/gdpr-requests",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_gdpr_request",
+    "description": "File a data export or deletion request.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/compliance/gdpr-requests",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "request_type": {
+          "type": "string",
+          "description": "export or delete"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "process_gdpr_request",
+    "description": "Process (fulfil) a pending GDPR request.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/compliance/gdpr-requests/:id/process",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

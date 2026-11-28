@@ -1,0 +1,893 @@
+[
+  {
+    "name": "list_sms_campaigns",
+    "description": "List SMS marketing campaigns with optional status and date filters.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/sms-marketing",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_sms_marketing_stats",
+    "description": "Get SMS marketing statistics (total sent, delivered, failed).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/sms-marketing/stats",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_sms_campaign",
+    "description": "Create a new SMS marketing campaign.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/sms-marketing",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "recipient_type": {
+          "type": "string",
+          "description": "e.g. all, customers, vendors, custom"
+        },
+        "recipient_phone_numbers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scheduled_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "message",
+        "recipient_type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_sms_campaign",
+    "description": "Get an SMS marketing campaign by ID.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/sms-marketing/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_sms_campaign",
+    "description": "Update an SMS marketing campaign.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/sms-marketing/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "title": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "recipient_type": {
+          "type": "string"
+        },
+        "recipient_phone_numbers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scheduled_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_sms_campaign",
+    "description": "Delete an SMS marketing campaign.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/sms-marketing/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "send_sms_campaign",
+    "description": "Send an SMS marketing campaign immediately.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/sms-marketing/:id/send",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "schedule_sms_campaign",
+    "description": "Schedule an SMS marketing campaign for later delivery.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/sms-marketing/:id/schedule",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "scheduled_at": {
+          "type": "string",
+          "description": "ISO timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "scheduled_at"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_email_campaigns",
+    "description": "List email marketing campaigns.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/email-marketing",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_email_marketing_stats",
+    "description": "Get email marketing statistics.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/email-marketing/stats",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_email_campaign",
+    "description": "Create a new email marketing campaign.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/email-marketing",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string",
+          "description": "HTML or text body"
+        },
+        "recipient_type": {
+          "type": "string",
+          "description": "all, customers, vendors, custom"
+        },
+        "recipient_emails": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scheduled_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "subject",
+        "body",
+        "recipient_type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_email_campaign",
+    "description": "Get an email marketing campaign by ID.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/email-marketing/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_email_campaign",
+    "description": "Update an email marketing campaign.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/email-marketing/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "title": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "recipient_type": {
+          "type": "string"
+        },
+        "recipient_emails": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scheduled_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_email_campaign",
+    "description": "Delete an email marketing campaign.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/email-marketing/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "send_email_campaign",
+    "description": "Send an email marketing campaign immediately.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/email-marketing/:id/send",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "resend_email_campaign",
+    "description": "Resend failed messages in an email marketing campaign.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/email-marketing/:id/resend",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "schedule_email_campaign",
+    "description": "Schedule an email marketing campaign.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/email-marketing/:id/schedule",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "scheduled_at": {
+          "type": "string",
+          "description": "ISO timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "scheduled_at"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_whatsapp_campaigns",
+    "description": "List WhatsApp marketing campaigns.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/whatsapp-marketing",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_whatsapp_marketing_stats",
+    "description": "Get WhatsApp marketing statistics.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/whatsapp-marketing/stats",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_whatsapp_campaign",
+    "description": "Create a new WhatsApp marketing campaign.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/whatsapp-marketing",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "recipient_type": {
+          "type": "string",
+          "description": "all, customers, vendors, custom"
+        },
+        "recipient_phone_numbers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scheduled_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "message",
+        "recipient_type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_whatsapp_campaign",
+    "description": "Get a WhatsApp marketing campaign by ID.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/whatsapp-marketing/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_whatsapp_campaign",
+    "description": "Update a WhatsApp marketing campaign.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/whatsapp-marketing/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "title": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "recipient_type": {
+          "type": "string"
+        },
+        "recipient_phone_numbers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scheduled_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_whatsapp_campaign",
+    "description": "Delete a WhatsApp marketing campaign.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/whatsapp-marketing/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "send_whatsapp_campaign",
+    "description": "Send a WhatsApp marketing campaign immediately.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/whatsapp-marketing/:id/send",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "schedule_whatsapp_campaign",
+    "description": "Schedule a WhatsApp marketing campaign.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/whatsapp-marketing/:id/schedule",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "scheduled_at": {
+          "type": "string",
+          "description": "ISO timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "scheduled_at"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

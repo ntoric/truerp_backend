@@ -1,0 +1,325 @@
+[
+  {
+    "name": "get_user_management_overview",
+    "description": "Get user management overview (users count, roles, 2FA status).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/user-management/overview",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "all": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_user_activity_logs",
+    "description": "Get user activity logs.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/user-management/activity-logs",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        },
+        "user_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_2fa_status",
+    "description": "Check two-factor authentication status for current account.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/user-management/2fa/status",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "setup_2fa",
+    "description": "Initiate 2FA setup (returns QR code URI and secret).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/user-management/2fa/setup",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "enable_2fa",
+    "description": "Confirm and enable 2FA with 6-digit TOTP code.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/user-management/2fa/enable",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "6-digit TOTP code"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "disable_2fa",
+    "description": "Disable two-factor authentication for current account.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/user-management/2fa/disable",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "password": {
+          "type": "string",
+          "description": "Current account password"
+        }
+      },
+      "required": [
+        "password"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "set_account_password",
+    "description": "Change account password.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/auth/set-password",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "current_password": {
+          "type": "string"
+        },
+        "new_password": {
+          "type": "string",
+          "minLength": 6
+        }
+      },
+      "required": [
+        "current_password",
+        "new_password"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_profile",
+    "description": "Update authenticated user's name, email, or phone.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/auth/profile",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string",
+          "format": "email"
+        },
+        "phone": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "report_app_version",
+    "description": "Report client app version to backend.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/auth/app-version",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "platform": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_page_features",
+    "description": "Get module and menu page feature flags.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/page-features",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_page_features",
+    "description": "Update module and menu feature toggles (super admin).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/page-features",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "features": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "description": "Feature flag key-value map"
+        }
+      },
+      "required": [
+        "features"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

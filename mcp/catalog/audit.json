@@ -1,0 +1,263 @@
+[
+  {
+    "name": "list_audit_logs",
+    "description": "List security and system audit logs with filters (super admin).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/audit/logs",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "entity_type": {
+          "type": "string"
+        },
+        "user_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "from_date": {
+          "type": "string"
+        },
+        "to_date": {
+          "type": "string"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_audit_log",
+    "description": "Get an audit log by ID (super admin).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/audit/logs/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_audit_stats",
+    "description": "Get audit log statistical aggregations (super admin).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/audit/stats",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_audit_logs",
+    "description": "Export audit log records to CSV/JSON format (super admin).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/audit/logs/export",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "from_date": {
+          "type": "string"
+        },
+        "to_date": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_audit_logs",
+    "description": "Delete audit log records matching criteria (super admin).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/audit/logs",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "before_date": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_audit_retention_settings",
+    "description": "Get audit log retention policies (super admin).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/audit/retention",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_audit_retention_settings",
+    "description": "Update audit log retention policies (super admin).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/audit/retention",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "retention_days": {
+          "type": "integer"
+        },
+        "auto_archive": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "archive_audit_logs",
+    "description": "Archive older audit logs to storage (super admin).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/audit/archive",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "before_date": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_archived_audit_logs",
+    "description": "List archived audit log snapshots (super admin).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/audit/archives",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  }
+]

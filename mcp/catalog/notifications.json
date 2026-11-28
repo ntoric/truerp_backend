@@ -1,0 +1,378 @@
+[
+  {
+    "name": "create_notification",
+    "description": "Create a notification (optionally scheduled) for the business, delivered on the chosen channels.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/notifications",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "e.g. payment_due, low_stock, custom"
+        },
+        "title": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "channels": {
+          "type": "string",
+          "description": "Comma-separated channels: internal, email, sms, whatsapp (e.g. 'internal,email')"
+        },
+        "related_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Related record (invoice, party…)"
+        },
+        "related_type": {
+          "type": "string"
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "low",
+            "normal",
+            "high",
+            "urgent"
+          ]
+        },
+        "scheduled_at": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        }
+      },
+      "required": [
+        "type",
+        "title",
+        "message",
+        "channels"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_notification",
+    "description": "Get one notification.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/notifications/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "send_notification",
+    "description": "Send (or resend) a notification now on its channels.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/notifications/:id/send",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_notification",
+    "description": "Delete a notification.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/notifications/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_notification_preferences",
+    "description": "Per-type notification preferences (which channels, lead days).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/notifications/preferences",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_notification_preference",
+    "description": "Update the preference for one notification type.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/notifications/preferences/:type",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Notification type, as listed by get_notification_preferences"
+        },
+        "is_enabled": {
+          "type": "boolean"
+        },
+        "email_enabled": {
+          "type": "boolean"
+        },
+        "sms_enabled": {
+          "type": "boolean"
+        },
+        "whatsapp_enabled": {
+          "type": "boolean"
+        },
+        "internal_enabled": {
+          "type": "boolean"
+        },
+        "lead_days": {
+          "type": "integer",
+          "description": "Days before the due date to notify"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_notification_templates",
+    "description": "List notification message templates.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/notifications/templates",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_notification_template",
+    "description": "Create a notification template. Bodies may use placeholders such as {{party_name}}, {{amount}}, {{due_date}}.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/notifications/templates",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "sms_body": {
+          "type": "string"
+        },
+        "whatsapp_body": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "body"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_notification_template",
+    "description": "Update a notification template.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/notifications/templates/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "name": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "sms_body": {
+          "type": "string"
+        },
+        "whatsapp_body": {
+          "type": "string"
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_notification_template",
+    "description": "Delete a notification template.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/notifications/templates/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

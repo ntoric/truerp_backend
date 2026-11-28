@@ -1,0 +1,3161 @@
+[
+  {
+    "name": "get_dashboard_stats",
+    "description": "Headline business stats: sales, invoices, parties, products, pending amount, low stock, overdue.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/dashboard/stats",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "from_date": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to_date": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        },
+        "period": {
+          "type": "string",
+          "description": "today|week|month|year|custom"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_recent_invoices",
+    "description": "Most recent invoices for the dashboard.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/dashboard/recent-invoices",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_recent_payments",
+    "description": "Most recent payments received.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/dashboard/recent-payments",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_dashboard_sales_report",
+    "description": "Sales trend buckets for the dashboard chart.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/dashboard/sales-report",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_dashboard_gst_report",
+    "description": "GST collected vs paid summary for the dashboard.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/dashboard/gst-report",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_top_parties",
+    "description": "Top parties by sales.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/dashboard/top-parties",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer"
+        },
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_daily_report",
+    "description": "Full day report: sales, purchases, payments in/out, expenses, cash flow for one date.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/dashboard/daily-report",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "Report date (default today)"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_periodic_report",
+    "description": "Aggregated report over a period (daily/weekly/monthly/yearly or a custom range).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/dashboard/periodic-report",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        },
+        "date": {
+          "type": "string",
+          "description": "Anchor date inside the period (default today)"
+        },
+        "start_date": {
+          "type": "string",
+          "description": "Custom range start — overrides period"
+        },
+        "end_date": {
+          "type": "string",
+          "description": "Custom range end — overrides period"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_profit_loss_report",
+    "description": "Profit & loss: revenue, COGS, gross profit, expenses and net profit for a period.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/dashboard/profit-loss-report",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        },
+        "date": {
+          "type": "string",
+          "description": "Anchor date inside the period (default today)"
+        },
+        "start_date": {
+          "type": "string",
+          "description": "Custom range start — overrides period"
+        },
+        "end_date": {
+          "type": "string",
+          "description": "Custom range end — overrides period"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_billwise_profit_report",
+    "description": "Per-invoice profitability (sale minus purchase cost of items sold).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/dashboard/billwise-profit-report",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "from_date": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to_date": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        },
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        },
+        "sort": {
+          "type": "string"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_daily_profit_report",
+    "description": "Materialized per-day profit rows.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/dashboard/daily-profit-report",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "sort": {
+          "type": "string"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "refresh_daily_profit_report",
+    "description": "Recompute the daily profit snapshot.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/dashboard/daily-profit-report/refresh",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_stock_report",
+    "description": "Opening/closing stock quantities and values with movements over a period.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/dashboard/stock-report",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        },
+        "date": {
+          "type": "string",
+          "description": "Anchor date inside the period (default today)"
+        },
+        "start_date": {
+          "type": "string",
+          "description": "Custom range start — overrides period"
+        },
+        "end_date": {
+          "type": "string",
+          "description": "Custom range end — overrides period"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_report_widgets",
+    "description": "Report landing-page widgets/metrics.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/reports/widgets",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_sales_report",
+    "description": "Detailed sales report (invoices, items, tax) for a period.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/reports/sales",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        },
+        "from_date": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to_date": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_tax_report",
+    "description": "Tax report — tax collected on sales vs paid on purchases.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/reports/tax",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        },
+        "from_date": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to_date": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_revenue_report",
+    "description": "Revenue trend report.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/reports/revenue",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        },
+        "from_date": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to_date": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_outstanding_report",
+    "description": "Outstanding invoices (receivables) report.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/reports/outstanding",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_customer_wise_report",
+    "description": "Sales grouped by customer.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/reports/customers",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        },
+        "from_date": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to_date": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_product_wise_report",
+    "description": "Sales grouped by product.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/reports/products",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        },
+        "from_date": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to_date": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_category_wise_report",
+    "description": "Sales grouped by category.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/reports/categories",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        },
+        "from_date": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to_date": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_payments_report",
+    "description": "Payments received/made report.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/reports/payments",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        },
+        "from_date": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to_date": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_inventory_report",
+    "description": "Inventory report (stock positions, valuation).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/reports/inventory",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        },
+        "from_date": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to_date": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_custom_report",
+    "description": "Custom metric report — pick a metric and period.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/reports/custom",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "metric": {
+          "type": "string",
+          "description": "sales|purchases|payments|expenses|tax"
+        },
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        },
+        "from_date": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to_date": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_gst_summary",
+    "description": "GST summary: sales vs purchase tax and net liability for a period.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/gst/summary",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "e.g. 2026-10 or monthly"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_gstr1",
+    "description": "GSTR-1 outward supplies data for a tax period.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/gst/gstr1",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Tax period YYYY-MM"
+        }
+      },
+      "required": [
+        "period"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_gstr2",
+    "description": "GSTR-2 inward supplies data for a tax period.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/gst/gstr2",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Tax period YYYY-MM"
+        }
+      },
+      "required": [
+        "period"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_gstr3b",
+    "description": "GSTR-3B summary (liability minus ITC) for a tax period.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/gst/gstr3b",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Tax period YYYY-MM"
+        }
+      },
+      "required": [
+        "period"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_gstr1",
+    "description": "Export GSTR-1 in portal format for a tax period.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/gst/export/gstr1",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "period"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_gstr3b",
+    "description": "Export GSTR-3B in portal format for a tax period.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/gst/export/gstr3b",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "period"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "validate_gstin",
+    "description": "Validate a GSTIN checksum/format.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/gst/validate-gstin",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "gstin": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "gstin"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_state_codes",
+    "description": "List Indian state codes for GST.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/gst/state-codes",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_hsn_rates",
+    "description": "Look up the GST rate for an HSN code.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/gst/hsn-rates",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "HSN code"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "search_hsn_codes",
+    "description": "Search HSN codes (optionally AI-powered semantic search when enabled).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/gst/hsn-search",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string",
+          "description": "HSN code or product description"
+        },
+        "use_ai": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "search"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "hsn_semantic_search",
+    "description": "AI semantic HSN search — describe the item in plain language. Returns the best matching HSN code.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/hsn/search",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string",
+          "description": "Plain-language item description, e.g. 'cotton men's t-shirt'"
+        }
+      },
+      "required": [
+        "description"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "calculate_tax",
+    "description": "Split an amount into taxable value + tax at a rate (inclusive or exclusive).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/gst/calculate",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "amount": {
+          "type": "number"
+        },
+        "tax_rate": {
+          "type": "number"
+        },
+        "is_inclusive": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "amount",
+        "tax_rate"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "convert_price",
+    "description": "Convert a price between tax-inclusive and tax-exclusive.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/gst/convert-price",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "price": {
+          "type": "number"
+        },
+        "tax_rate": {
+          "type": "number"
+        },
+        "from_type": {
+          "type": "string",
+          "enum": [
+            "inclusive",
+            "exclusive"
+          ]
+        },
+        "to_type": {
+          "type": "string",
+          "enum": [
+            "inclusive",
+            "exclusive"
+          ]
+        }
+      },
+      "required": [
+        "price",
+        "tax_rate",
+        "from_type",
+        "to_type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "generate_einvoice",
+    "description": "Generate an e-invoice (IRN) for an invoice.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/gst/einvoice/generate",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "invoice_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "invoice_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "cancel_einvoice",
+    "description": "Cancel a generated e-invoice.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/gst/einvoice/cancel",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "invoice_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "cancel_reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "invoice_id",
+        "cancel_reason"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_einvoice_history",
+    "description": "List generated/cancelled e-invoices.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/gst/einvoice/history",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "generate_eway_bill",
+    "description": "Generate an e-way bill for an invoice.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/gst/ewaybill/generate",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "invoice_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "transporter": {
+          "type": "string"
+        },
+        "vehicle_no": {
+          "type": "string"
+        },
+        "distance": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "invoice_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "cancel_eway_bill",
+    "description": "Cancel an e-way bill.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/gst/ewaybill/cancel",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ewb_no": {
+          "type": "string"
+        },
+        "cancel_reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ewb_no",
+        "cancel_reason"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_eway_bill_history",
+    "description": "List generated/cancelled e-way bills.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/gst/ewaybill/history",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_tax_periods",
+    "description": "List GST tax periods.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/gst/tax-periods",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_tax_period",
+    "description": "Create a tax period (YYYY-MM).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/gst/tax-periods",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "period"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_tax_period",
+    "description": "Get a tax period.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/gst/tax-periods/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_tax_period",
+    "description": "Update a tax period (status, GSTR statuses, notes).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/gst/tax-periods/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "status": {
+          "type": "string"
+        },
+        "gstr1_status": {
+          "type": "string"
+        },
+        "gstr3b_status": {
+          "type": "string"
+        },
+        "gstr1_filed_at": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "gstr3b_filed_at": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_itc_entry",
+    "description": "Record an input tax credit from a purchase document.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/gst/itc",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tax_period": {
+          "type": "string",
+          "description": "YYYY-MM"
+        },
+        "source_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "source_type": {
+          "type": "string",
+          "description": "purchase_receipt|purchase_bill"
+        },
+        "cgst_available": {
+          "type": "number"
+        },
+        "sgst_available": {
+          "type": "number"
+        },
+        "igst_available": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tax_period",
+        "source_id",
+        "source_type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_itc_entries",
+    "description": "List input tax credit entries for a period.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/gst/itc",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tax_period": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "utilize_itc",
+    "description": "Mark part of an ITC entry as utilized against liability.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/gst/itc/:id/utilize",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "cgst_utilized": {
+          "type": "number"
+        },
+        "sgst_utilized": {
+          "type": "number"
+        },
+        "igst_utilized": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "record_gst_filing",
+    "description": "Record a GST return filing (GSTR1/GSTR3B status + ARN).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/gst/filing",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tax_period": {
+          "type": "string"
+        },
+        "return_type": {
+          "type": "string",
+          "description": "GSTR1|GSTR3B"
+        },
+        "status": {
+          "type": "string"
+        },
+        "arn": {
+          "type": "string"
+        },
+        "reference_number": {
+          "type": "string"
+        },
+        "total_tax_liability": {
+          "type": "number"
+        },
+        "tax_paid": {
+          "type": "number"
+        },
+        "interest": {
+          "type": "number"
+        },
+        "penalty": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tax_period",
+        "return_type",
+        "status"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_gst_filing_status",
+    "description": "Get filing status for tax periods.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/gst/filing",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tax_period": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_tax_rates",
+    "description": "List configured tax rates.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/tax-rates",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_tax_rate",
+    "description": "Create a tax rate (component split optional — total_rate is required).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/tax-rates",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "total_rate": {
+          "type": "number",
+          "description": "Combined rate, e.g. 18"
+        },
+        "cgst_rate": {
+          "type": "number"
+        },
+        "sgst_rate": {
+          "type": "number"
+        },
+        "igst_rate": {
+          "type": "number"
+        },
+        "cess_rate": {
+          "type": "number"
+        },
+        "is_default": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "total_rate"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_tax_rate",
+    "description": "Update a tax rate.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/tax-rates/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "name": {
+          "type": "string"
+        },
+        "total_rate": {
+          "type": "number"
+        },
+        "cgst_rate": {
+          "type": "number"
+        },
+        "sgst_rate": {
+          "type": "number"
+        },
+        "igst_rate": {
+          "type": "number"
+        },
+        "cess_rate": {
+          "type": "number"
+        },
+        "is_default": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_tax_rate",
+    "description": "Delete a tax rate.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/tax-rates/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_default_tax_rate",
+    "description": "Get the default tax rate.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/tax-rates/default",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_tax_rules",
+    "description": "List tax rules (conditional rate application).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/tax-rules",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_tax_rule",
+    "description": "Create a tax rule.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/tax-rules",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "country": {
+          "type": "string"
+        },
+        "country_code": {
+          "type": "string",
+          "description": "e.g. IN"
+        },
+        "state": {
+          "type": "string"
+        },
+        "state_code": {
+          "type": "string"
+        },
+        "tax_type": {
+          "type": "string",
+          "description": "e.g. GST, VAT"
+        },
+        "tax_name": {
+          "type": "string"
+        },
+        "rate": {
+          "type": "number"
+        },
+        "is_compound": {
+          "type": "boolean"
+        },
+        "threshold_amount": {
+          "type": "number"
+        },
+        "hsn_code": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "effective_from": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "effective_until": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "country",
+        "country_code",
+        "tax_type",
+        "tax_name",
+        "rate"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_applicable_tax_rule",
+    "description": "Resolve the tax rule applicable for a place/hsn/category/amount context.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/tax-rules/applicable",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "country": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "hsn_code": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "amount": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_tax_rule",
+    "description": "Update a tax rule.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/tax-rules/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "country": {
+          "type": "string"
+        },
+        "country_code": {
+          "type": "string",
+          "description": "e.g. IN"
+        },
+        "state": {
+          "type": "string"
+        },
+        "state_code": {
+          "type": "string"
+        },
+        "tax_type": {
+          "type": "string",
+          "description": "e.g. GST, VAT"
+        },
+        "tax_name": {
+          "type": "string"
+        },
+        "rate": {
+          "type": "number"
+        },
+        "is_compound": {
+          "type": "boolean"
+        },
+        "threshold_amount": {
+          "type": "number"
+        },
+        "hsn_code": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "effective_from": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "effective_until": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "notes": {
+          "type": "string"
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_tax_rule",
+    "description": "Delete a tax rule.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/tax-rules/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_tax_exemptions",
+    "description": "List tax exemptions.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/tax-exemptions",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_tax_exemption",
+    "description": "Create a tax exemption.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/tax-exemptions",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string",
+          "description": "Exemption code"
+        },
+        "exemption_type": {
+          "type": "string",
+          "description": "e.g. hsn_exempt, nil_rated, zero_rated, threshold"
+        },
+        "description": {
+          "type": "string"
+        },
+        "max_amount": {
+          "type": "number"
+        },
+        "valid_from": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "valid_until": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "code",
+        "exemption_type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_tax_exemption",
+    "description": "Update a tax exemption.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/tax-exemptions/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "name": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "exemption_type": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "max_amount": {
+          "type": "number"
+        },
+        "valid_from": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "valid_until": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "is_applicable": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_tax_exemption",
+    "description": "Delete a tax exemption.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/tax-exemptions/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_daily_report_pdf",
+    "description": "Download the daily report as PDF.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/dashboard/daily-report/pdf",
+      "file_name": "daily-report.pdf"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "Report date (default today)"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_daily_report_csv",
+    "description": "Download the daily report as CSV.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/dashboard/daily-report/export",
+      "file_name": "daily-report.csv"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "Report date (default today)"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_periodic_report_pdf",
+    "description": "Download the periodic report as PDF.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/dashboard/periodic-report/pdf",
+      "file_name": "periodic-report.pdf"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        },
+        "date": {
+          "type": "string",
+          "description": "Anchor date inside the period (default today)"
+        },
+        "start_date": {
+          "type": "string",
+          "description": "Custom range start — overrides period"
+        },
+        "end_date": {
+          "type": "string",
+          "description": "Custom range end — overrides period"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_periodic_report_csv",
+    "description": "Download the periodic report as CSV.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/dashboard/periodic-report/export",
+      "file_name": "periodic-report.csv"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        },
+        "date": {
+          "type": "string",
+          "description": "Anchor date inside the period (default today)"
+        },
+        "start_date": {
+          "type": "string",
+          "description": "Custom range start — overrides period"
+        },
+        "end_date": {
+          "type": "string",
+          "description": "Custom range end — overrides period"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_profit_loss_report_pdf",
+    "description": "Download the profit & loss report as PDF.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/dashboard/profit-loss-report/pdf",
+      "file_name": "profit-loss.pdf"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        },
+        "date": {
+          "type": "string",
+          "description": "Anchor date inside the period (default today)"
+        },
+        "start_date": {
+          "type": "string",
+          "description": "Custom range start — overrides period"
+        },
+        "end_date": {
+          "type": "string",
+          "description": "Custom range end — overrides period"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_profit_loss_report_excel",
+    "description": "Download the profit & loss report as Excel.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/dashboard/profit-loss-report/excel",
+      "file_name": "profit-loss.xlsx"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        },
+        "date": {
+          "type": "string",
+          "description": "Anchor date inside the period (default today)"
+        },
+        "start_date": {
+          "type": "string",
+          "description": "Custom range start — overrides period"
+        },
+        "end_date": {
+          "type": "string",
+          "description": "Custom range end — overrides period"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_stock_report_pdf",
+    "description": "Download the stock report as PDF.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/dashboard/stock-report/pdf",
+      "file_name": "stock-report.pdf"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        },
+        "date": {
+          "type": "string",
+          "description": "Anchor date inside the period (default today)"
+        },
+        "start_date": {
+          "type": "string",
+          "description": "Custom range start — overrides period"
+        },
+        "end_date": {
+          "type": "string",
+          "description": "Custom range end — overrides period"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_stock_report_excel",
+    "description": "Download the stock report as Excel.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/dashboard/stock-report/excel",
+      "file_name": "stock-report.xlsx"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "Period grain: daily|weekly|monthly|yearly (default monthly)"
+        },
+        "date": {
+          "type": "string",
+          "description": "Anchor date inside the period (default today)"
+        },
+        "start_date": {
+          "type": "string",
+          "description": "Custom range start — overrides period"
+        },
+        "end_date": {
+          "type": "string",
+          "description": "Custom range end — overrides period"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_billwise_profit_report_pdf",
+    "description": "Download the bill-wise profit report as PDF.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/dashboard/billwise-profit-report/pdf",
+      "file_name": "billwise-profit.pdf"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "from_date": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to_date": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        },
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        },
+        "sort": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_billwise_profit_report_excel",
+    "description": "Download the bill-wise profit report as Excel.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/dashboard/billwise-profit-report/excel",
+      "file_name": "billwise-profit.xlsx"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "from_date": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to_date": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        },
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        },
+        "sort": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_daily_profit_report_pdf",
+    "description": "Download the daily profit report as PDF.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/dashboard/daily-profit-report/pdf",
+      "file_name": "daily-profit.pdf"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "sort": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_daily_profit_report_excel",
+    "description": "Download the daily profit report as Excel.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/dashboard/daily-profit-report/excel",
+      "file_name": "daily-profit.xlsx"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "sort": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_party_balance_report",
+    "description": "Receivable/payable balance of every party as of a date.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/dashboard/party-balance-report",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "Balances as of this date (default today)"
+        },
+        "party_type": {
+          "type": "string",
+          "description": "customer | vendor | all"
+        },
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_party_balance_report_pdf",
+    "description": "Download the party balance report as PDF.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/dashboard/party-balance-report/pdf",
+      "file_name": "party-balance.pdf"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "Balances as of this date (default today)"
+        },
+        "party_type": {
+          "type": "string",
+          "description": "customer | vendor | all"
+        },
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_party_balance_report_excel",
+    "description": "Download the party balance report as Excel.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/dashboard/party-balance-report/excel",
+      "file_name": "party-balance.xlsx"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "Balances as of this date (default today)"
+        },
+        "party_type": {
+          "type": "string",
+          "description": "customer | vendor | all"
+        },
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_report_email_settings",
+    "description": "Get the scheduled daily/periodic report e-mail settings.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/dashboard/report-email-settings",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_report_email_settings",
+    "description": "Configure the scheduled report e-mail (recipients, period, send time, Telegram copy). Only the fields you pass are changed; everything else keeps its current value.",
+    "spec": {
+      "kind": "merge",
+      "method": "PUT",
+      "get_path": "/api/v1/dashboard/report-email-settings",
+      "put_path": "/api/v1/dashboard/report-email-settings",
+      "secret_keys": []
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "is_enabled": {
+          "type": "boolean"
+        },
+        "recipient_emails": {
+          "type": "string",
+          "description": "Comma-separated e-mail addresses"
+        },
+        "period": {
+          "type": "string",
+          "description": "daily | weekly | monthly"
+        },
+        "send_time": {
+          "type": "string",
+          "description": "HH:MM"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "send_telegram": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "send_report_email_now",
+    "description": "Send the scheduled report e-mail now.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/dashboard/report-email-settings/send-now",
+      "param_style": "query",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_server_time",
+    "description": "Server clock and time zone used for scheduled reports.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/dashboard/report-email-settings/server-time",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_party_balance_report_email_settings",
+    "description": "Get the scheduled party balance report e-mail settings.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/dashboard/party-balance-report/email-settings",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_party_balance_report_email_settings",
+    "description": "Configure the scheduled party balance report e-mail. Only the fields you pass are changed; everything else keeps its current value.",
+    "spec": {
+      "kind": "merge",
+      "method": "PUT",
+      "get_path": "/api/v1/dashboard/party-balance-report/email-settings",
+      "put_path": "/api/v1/dashboard/party-balance-report/email-settings",
+      "secret_keys": []
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "is_enabled": {
+          "type": "boolean"
+        },
+        "recipient_emails": {
+          "type": "string",
+          "description": "Comma-separated e-mail addresses"
+        },
+        "report_day": {
+          "type": "string",
+          "description": "Day to send, e.g. monday or 1"
+        },
+        "party_type": {
+          "type": "string"
+        },
+        "send_time": {
+          "type": "string",
+          "description": "HH:MM"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "send_telegram": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "send_party_balance_report_email_now",
+    "description": "Send the party balance report e-mail now.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/dashboard/party-balance-report/email-settings/send-now",
+      "param_style": "query",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_tax_rate",
+    "description": "Get one tax rate.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/tax-rates/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_tax_rule",
+    "description": "Get one tax rule.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/tax-rules/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_tax_exemption",
+    "description": "Get one tax exemption.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/tax-exemptions/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

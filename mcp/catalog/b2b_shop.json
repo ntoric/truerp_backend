@@ -1,0 +1,615 @@
+[
+  {
+    "name": "get_b2b_shop_settings",
+    "description": "Get the B2B online shop settings (enabled, slug/public URL, display options, minimum order).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/b2b-shop/settings",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_b2b_shop_settings",
+    "description": "Update the B2B online shop settings. Only the fields you pass are changed; everything else keeps its current value.",
+    "spec": {
+      "kind": "merge",
+      "method": "PUT",
+      "get_path": "/api/v1/b2b-shop/settings",
+      "put_path": "/api/v1/b2b-shop/settings",
+      "secret_keys": []
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "is_enabled": {
+          "type": "boolean"
+        },
+        "slug": {
+          "type": "string",
+          "description": "Public shop URL slug"
+        },
+        "shop_name": {
+          "type": "string"
+        },
+        "tagline": {
+          "type": "string"
+        },
+        "announcement": {
+          "type": "string"
+        },
+        "contact_phone": {
+          "type": "string"
+        },
+        "contact_email": {
+          "type": "string"
+        },
+        "min_order_value": {
+          "type": "number"
+        },
+        "show_stock": {
+          "type": "boolean"
+        },
+        "show_price": {
+          "type": "boolean"
+        },
+        "allow_backorders": {
+          "type": "boolean"
+        },
+        "hide_out_of_stock": {
+          "type": "boolean"
+        },
+        "allow_new_buyers": {
+          "type": "boolean"
+        },
+        "require_delivery_address": {
+          "type": "boolean"
+        },
+        "terms": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_b2b_catalog",
+    "description": "List products with their B2B shop listing (listed?, B2B price, min order qty, featured) plus catalogue totals.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/b2b-shop/catalog",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        },
+        "category": {
+          "type": "string"
+        },
+        "filter": {
+          "type": "string",
+          "description": "listed | unlisted | in_stock | featured"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "upsert_b2b_catalog_item",
+    "description": "List/unlist a product in the B2B shop and set its B2B price, minimum order quantity, featured flag and description.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/b2b-shop/catalog/:product_id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "product_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "is_listed": {
+          "type": "boolean"
+        },
+        "b2b_price": {
+          "type": "number",
+          "description": "Price shown to B2B buyers (default: sale price)"
+        },
+        "min_order_qty": {
+          "type": "number"
+        },
+        "is_featured": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "product_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "bulk_update_b2b_catalog",
+    "description": "Bulk list/unlist products in the B2B shop.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/b2b-shop/catalog/bulk",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "list",
+            "unlist",
+            "list_in_stock"
+          ],
+          "description": "list_in_stock lists every product that has stock (product_ids ignored)"
+        },
+        "product_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID"
+          }
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_b2b_catalog_images",
+    "description": "List the images available for a product's B2B listing.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/b2b-shop/catalog/:product_id/images",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "product_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "product_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "set_b2b_catalog_main_image",
+    "description": "Choose which product image is the main image in the B2B shop.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/b2b-shop/catalog/:product_id/image",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "product_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "image_url": {
+          "type": "string",
+          "description": "One of the URLs from get_b2b_catalog_images"
+        }
+      },
+      "required": [
+        "product_id",
+        "image_url"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_b2b_orders",
+    "description": "List orders placed by B2B buyers in the online shop.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/b2b-shop/orders",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "confirmed",
+            "processing",
+            "dispatched",
+            "delivered",
+            "cancelled"
+          ]
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_b2b_pending_items",
+    "description": "Item-wise quantities still to fulfil across open B2B orders.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/b2b-shop/orders/pending-items",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_b2b_order",
+    "description": "Get a B2B order with its items and buyer.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/b2b-shop/orders/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_b2b_order",
+    "description": "Edit a B2B order's items (quantity, unit price) and internal notes before it is fulfilled.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/b2b-shop/orders/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "internal_notes": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Order item id"
+              },
+              "quantity": {
+                "type": "number"
+              },
+              "unit_price": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "quantity"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_b2b_order_status",
+    "description": "Move a B2B order through its workflow (pending → confirmed → processing → dispatched → delivered, or cancelled).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PATCH",
+      "path": "/api/v1/b2b-shop/orders/:id/status",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "confirmed",
+            "processing",
+            "dispatched",
+            "delivered",
+            "cancelled"
+          ]
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "status"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_b2b_order_estimate",
+    "description": "Create a quotation/estimate from a B2B order.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/b2b-shop/orders/:id/estimate",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_b2b_order",
+    "description": "Delete a B2B order.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/b2b-shop/orders/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_b2b_orders",
+    "description": "Export B2B orders as a spreadsheet.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/b2b-shop/orders/export",
+      "file_name": "b2b-orders.xlsx"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "string",
+          "enum": [
+            "csv",
+            "excel"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "confirmed",
+            "processing",
+            "dispatched",
+            "delivered",
+            "cancelled"
+          ]
+        },
+        "view": {
+          "type": "string",
+          "description": "orders (one row per order) or items (one row per item)"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+]

@@ -1,0 +1,187 @@
+{
+  "version": "2.0.0",
+  "toolsets": [
+    {
+      "name": "search",
+      "description": "search / fetch across invoices, parties, products and bills (ChatGPT deep research compatible)"
+    },
+    {
+      "name": "core",
+      "description": "profile, business profile, stores, business users, drafts"
+    },
+    {
+      "name": "parties",
+      "description": "customers & vendors, ledgers, statements, loyalty"
+    },
+    {
+      "name": "products",
+      "description": "products, variants, images, units, categories, labels, import/export"
+    },
+    {
+      "name": "inventory",
+      "description": "stock, warehouses, transfers, adjustments, serial numbers, snapshots"
+    },
+    {
+      "name": "purchase",
+      "description": "purchase orders, receipts (GRN), bills, returns"
+    },
+    {
+      "name": "sales",
+      "description": "invoices, quotations, sales returns, delivery challans"
+    },
+    {
+      "name": "money",
+      "description": "payments in/out, credit & debit notes, expenses"
+    },
+    {
+      "name": "cashbank",
+      "description": "bank accounts, cash transactions, partners, profit distribution"
+    },
+    {
+      "name": "reports",
+      "description": "dashboard, daily/periodic/P&L/stock reports, GST returns, e-invoice, tax rules"
+    },
+    {
+      "name": "hr",
+      "description": "staff, attendance, payroll"
+    },
+    {
+      "name": "accounting",
+      "description": "chart of accounts, journals, trial balance, balance sheet"
+    },
+    {
+      "name": "misc",
+      "description": "POS sessions & drafts, reminders, invoice templates, print settings"
+    },
+    {
+      "name": "marketing",
+      "description": "SMS / email / WhatsApp campaigns"
+    },
+    {
+      "name": "developer",
+      "description": "developer settings, integrations (AI, WhatsApp gateway), DB maintenance & backups"
+    },
+    {
+      "name": "audit",
+      "description": "security audit logs"
+    },
+    {
+      "name": "admin_notifications",
+      "description": "admin notification channels, broadcasts, announcements"
+    },
+    {
+      "name": "support_portal",
+      "description": "support tickets, customer portal"
+    },
+    {
+      "name": "printer_docs",
+      "description": "thermal printing, documents, barcodes, QR codes"
+    },
+    {
+      "name": "migration",
+      "description": "data import jobs and CSV importers"
+    },
+    {
+      "name": "user_mgmt",
+      "description": "2FA, passwords, activity logs, page features"
+    },
+    {
+      "name": "oauth",
+      "description": "OAuth client administration"
+    },
+    {
+      "name": "b2b_shop",
+      "description": "B2B online shop: catalogue, orders, settings"
+    },
+    {
+      "name": "compliance",
+      "description": "roles & permissions, IP restrictions, backups, GDPR requests"
+    },
+    {
+      "name": "notifications",
+      "description": "notifications, templates, preferences"
+    },
+    {
+      "name": "settings",
+      "description": "app settings: Telegram, WhatsApp invoice, statements, custom fields, discounts, scale"
+    },
+    {
+      "name": "customer",
+      "description": "customer self-service for WhatsApp/Telegram bots: one verified customer's own invoices, payments, loyalty, statements, tickets (opt-in; needs a customer-scope OAuth client)"
+    },
+    {
+      "name": "staff_chat",
+      "description": "link/unlink a WhatsApp or Telegram chat to a staff member's TruERP account (added automatically on staff_chat connections)"
+    }
+  ],
+  "opt_in_toolsets": [
+    "customer",
+    "staff_chat"
+  ],
+  "staff_chat_tools": [
+    "link_my_chat",
+    "unlink_my_chat",
+    "my_chat_access"
+  ],
+  "presets": {
+    "essentials": [
+      "search",
+      "fetch",
+      "get_profile",
+      "get_business",
+      "list_my_stores",
+      "get_dashboard_stats",
+      "get_daily_report",
+      "get_periodic_report",
+      "get_profit_loss_report",
+      "get_sales_report",
+      "get_outstanding_report",
+      "get_stock_report",
+      "get_top_parties",
+      "get_gst_summary",
+      "get_party_balance_report",
+      "list_parties",
+      "get_party",
+      "create_party",
+      "update_party",
+      "get_party_ledger",
+      "get_party_loyalty_balance",
+      "list_products",
+      "get_product",
+      "create_product",
+      "update_product",
+      "get_stock_balance",
+      "get_low_stock_alerts",
+      "list_categories",
+      "list_invoices",
+      "get_invoice",
+      "create_invoice",
+      "get_invoice_stats",
+      "get_invoice_pdf",
+      "send_invoice_whatsapp",
+      "list_quotations",
+      "get_quotation",
+      "create_quotation",
+      "convert_quotation_to_invoice",
+      "list_sales_returns",
+      "list_payments_in",
+      "create_payment_in",
+      "list_payments_out",
+      "create_payment_out",
+      "list_expenses",
+      "create_expense",
+      "list_expense_categories",
+      "list_purchase_bills",
+      "get_purchase_bill",
+      "create_purchase_bill",
+      "list_purchase_orders",
+      "list_bank_accounts",
+      "get_cash_bank_summary",
+      "search_hsn_codes",
+      "validate_gstin",
+      "calculate_tax"
+    ]
+  },
+  "instructions": "TruERP is an Indian GST billing / ERP system. These tools act on the signed-in user's store.\n- Money is INR. Present amounts like ₹1,234.50.\n- Dates on create/update payloads must be RFC 3339 (e.g. 2026-11-22T00:00:00+05:30). Date-range filters on list/report tools also accept YYYY-MM-DD.\n- List tools are paginated (page/per_page). Responses include a total: fetch more pages only when needed.\n- Look records up before acting: use search (or list_parties / list_products with search) to find IDs, then get_* for details.\n- Never guess IDs, amounts or GSTINs. Ask the user when something is ambiguous.\n- Tools marked destructive (delete_*, cancel_*, restore_*) cannot be undone: confirm with the user first.\n- Download tools (*_pdf, *_excel, export_*) return the file as an embedded base64 resource.",
+  "staff_chat_instructions": "TruERP is an Indian GST billing / ERP system. These tools act on the signed-in user's store.\n- Money is INR. Present amounts like ₹1,234.50.\n- Dates on create/update payloads must be RFC 3339 (e.g. 2026-11-22T00:00:00+05:30). Date-range filters on list/report tools also accept YYYY-MM-DD.\n- List tools are paginated (page/per_page). Responses include a total: fetch more pages only when needed.\n- Look records up before acting: use search (or list_parties / list_products with search) to find IDs, then get_* for details.\n- Never guess IDs, amounts or GSTINs. Ask the user when something is ambiguous.\n- Tools marked destructive (delete_*, cancel_*, restore_*) cannot be undone: confirm with the user first.\n- Download tools (*_pdf, *_excel, export_*) return the file as an embedded base64 resource.\n- You are chatting with a staff member of the business on WhatsApp or Telegram. Tools act as the TruERP user linked to this chat, with that user's role and permissions.\n- If a tool says STAFF_NOT_LINKED, explain that they need to link this chat once: in TruERP open Profile → Chat access, create a link code and send it here. When they send a code, call link_my_chat with it.\n- Keep replies short and chat-friendly. Before any change (create, update, delete, cancel, payment), repeat the key details and get a clear \"yes\".\n- A permission error means this user's role or chat access doesn't allow it: say so; don't try other tools to get around it."
+}

@@ -1,0 +1,258 @@
+[
+  {
+    "name": "list_oauth_clients",
+    "description": "List registered OAuth 2.0 client applications (super admin).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/oauth/clients",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_oauth_client",
+    "description": "Register an OAuth 2.0 client (super admin). For a service agent (client_credentials) bind it to a dedicated, least-privilege user with user_id. The client_secret is returned once.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/oauth/clients",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "client_name": {
+          "type": "string"
+        },
+        "redirect_uris": {
+          "type": "string",
+          "description": "Comma-separated redirect URIs (required for authorization_code)"
+        },
+        "client_id": {
+          "type": "string"
+        },
+        "grant_types": {
+          "type": "string",
+          "description": "Comma list of authorization_code, refresh_token, client_credentials, password (default authorization_code,refresh_token)"
+        },
+        "scopes": {
+          "type": "string",
+          "description": "Space list of read, write, admin, erp (default 'read write')"
+        },
+        "is_public": {
+          "type": "boolean",
+          "description": "Public client (PKCE, no secret)"
+        },
+        "user_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "User the client acts as for client_credentials"
+        },
+        "store_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Store to scope client_credentials tokens to"
+        }
+      },
+      "required": [
+        "client_name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_oauth_client",
+    "description": "Update an OAuth client (super admin): name, redirect URIs, grants, scopes, or the user/store it acts as (\"\" unbinds).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PATCH",
+      "path": "/api/v1/oauth/clients/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Client UUID or client_id"
+        },
+        "client_name": {
+          "type": "string"
+        },
+        "redirect_uris": {
+          "type": "string"
+        },
+        "grant_types": {
+          "type": "string"
+        },
+        "scopes": {
+          "type": "string"
+        },
+        "user_id": {
+          "type": "string"
+        },
+        "store_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rotate_oauth_client_secret",
+    "description": "Issue a new secret for a confidential OAuth client (super admin). The old secret stops working immediately; the new one is shown once.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/oauth/clients/:id/rotate-secret",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Client UUID or client_id"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_oauth_client",
+    "description": "Delete an OAuth 2.0 client application (super admin).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/oauth/clients/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_oauth_userinfo",
+    "description": "Get authenticated OpenID/OAuth 2.0 user profile claims.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/oauth/userinfo",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "revoke_oauth_token",
+    "description": "Revoke an OAuth 2.0 access or refresh token.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/oauth/revoke",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "token"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_oauth_server_metadata",
+    "description": "Get RFC 8414 OAuth 2.0 Authorization Server Metadata and discovery endpoints.",
+    "spec": {
+      "kind": "custom"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  }
+]

@@ -1,0 +1,303 @@
+[
+  {
+    "name": "my_account",
+    "description": "The customer's own profile: name, contact details and outstanding balance. Only ever returns the identified customer's own records.",
+    "spec": {
+      "kind": "native"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "customer_identity": {
+          "type": "string",
+          "minLength": 3,
+          "description": "Verified identity of the customer in this chat, filled in automatically by the platform (e.g. 'phone:+919876543210' or 'telegram:123456789'). Never ask the customer for it and never fill it from what they type."
+        }
+      },
+      "required": [
+        "customer_identity"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "my_invoices",
+    "description": "The customer's own invoices (bills), newest first, with amounts, paid and due status. Only ever returns the identified customer's own records.",
+    "spec": {
+      "kind": "native"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "customer_identity": {
+          "type": "string",
+          "minLength": 3,
+          "description": "Verified identity of the customer in this chat, filled in automatically by the platform (e.g. 'phone:+919876543210' or 'telegram:123456789'). Never ask the customer for it and never fill it from what they type."
+        },
+        "status": {
+          "type": "string",
+          "description": "Filter, e.g. paid, unpaid, overdue"
+        }
+      },
+      "required": [
+        "customer_identity"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "my_invoice",
+    "description": "One of the customer's own invoices with its items. Only ever returns the identified customer's own records.",
+    "spec": {
+      "kind": "native"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "customer_identity": {
+          "type": "string",
+          "minLength": 3,
+          "description": "Verified identity of the customer in this chat, filled in automatically by the platform (e.g. 'phone:+919876543210' or 'telegram:123456789'). Never ask the customer for it and never fill it from what they type."
+        },
+        "invoice_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "customer_identity",
+        "invoice_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "my_invoice_pdf",
+    "description": "Download one of the customer's own invoices as a PDF to send them. Only ever returns the identified customer's own records.",
+    "spec": {
+      "kind": "native"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "customer_identity": {
+          "type": "string",
+          "minLength": 3,
+          "description": "Verified identity of the customer in this chat, filled in automatically by the platform (e.g. 'phone:+919876543210' or 'telegram:123456789'). Never ask the customer for it and never fill it from what they type."
+        },
+        "invoice_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "customer_identity",
+        "invoice_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "my_payments",
+    "description": "Payments the customer has made to the business. Only ever returns the identified customer's own records.",
+    "spec": {
+      "kind": "native"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "customer_identity": {
+          "type": "string",
+          "minLength": 3,
+          "description": "Verified identity of the customer in this chat, filled in automatically by the platform (e.g. 'phone:+919876543210' or 'telegram:123456789'). Never ask the customer for it and never fill it from what they type."
+        }
+      },
+      "required": [
+        "customer_identity"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "my_loyalty",
+    "description": "The customer's loyalty points / cashback balance and recent loyalty activity. Only ever returns the identified customer's own records.",
+    "spec": {
+      "kind": "native"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "customer_identity": {
+          "type": "string",
+          "minLength": 3,
+          "description": "Verified identity of the customer in this chat, filled in automatically by the platform (e.g. 'phone:+919876543210' or 'telegram:123456789'). Never ask the customer for it and never fill it from what they type."
+        }
+      },
+      "required": [
+        "customer_identity"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "my_statements",
+    "description": "The customer's account statements (ledger summaries) available to download. Only ever returns the identified customer's own records.",
+    "spec": {
+      "kind": "native"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "customer_identity": {
+          "type": "string",
+          "minLength": 3,
+          "description": "Verified identity of the customer in this chat, filled in automatically by the platform (e.g. 'phone:+919876543210' or 'telegram:123456789'). Never ask the customer for it and never fill it from what they type."
+        }
+      },
+      "required": [
+        "customer_identity"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "my_statement_pdf",
+    "description": "Download one of the customer's account statements as a PDF. Only ever returns the identified customer's own records.",
+    "spec": {
+      "kind": "native"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "customer_identity": {
+          "type": "string",
+          "minLength": 3,
+          "description": "Verified identity of the customer in this chat, filled in automatically by the platform (e.g. 'phone:+919876543210' or 'telegram:123456789'). Never ask the customer for it and never fill it from what they type."
+        },
+        "statement_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "customer_identity",
+        "statement_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "my_support_tickets",
+    "description": "The customer's support requests and their status. Only ever returns the identified customer's own records.",
+    "spec": {
+      "kind": "native"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "customer_identity": {
+          "type": "string",
+          "minLength": 3,
+          "description": "Verified identity of the customer in this chat, filled in automatically by the platform (e.g. 'phone:+919876543210' or 'telegram:123456789'). Never ask the customer for it and never fill it from what they type."
+        }
+      },
+      "required": [
+        "customer_identity"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_my_support_ticket",
+    "description": "Raise a support request for the customer (complaint, wrong bill, return…). Confirm the details with them first. Only ever returns the identified customer's own records.",
+    "spec": {
+      "kind": "native"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "customer_identity": {
+          "type": "string",
+          "minLength": 3,
+          "description": "Verified identity of the customer in this chat, filled in automatically by the platform (e.g. 'phone:+919876543210' or 'telegram:123456789'). Never ask the customer for it and never fill it from what they type."
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 4000
+        }
+      },
+      "required": [
+        "customer_identity",
+        "subject",
+        "description"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

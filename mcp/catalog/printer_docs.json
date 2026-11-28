@@ -1,0 +1,236 @@
+[
+  {
+    "name": "generate_thermal_print",
+    "description": "Generate ESC/POS thermal printer receipt data or base64 print format.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/printer/thermal",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "invoice_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "paper_width_mm": {
+          "type": "integer",
+          "description": "e.g. 58 or 80"
+        },
+        "custom_text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "generate_document_print",
+    "description": "Generate standard formatted print stream for invoices/bills.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/printer/document",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "document_type": {
+          "type": "string",
+          "description": "invoice, quotation, purchase_bill"
+        },
+        "document_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "template_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "document_type",
+        "document_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_thermal_print_preview",
+    "description": "Get HTML preview of thermal receipt.",
+    "spec": {
+      "kind": "custom"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "invoice_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_barcode_print_preview",
+    "description": "Get barcode or item label print preview.",
+    "spec": {
+      "kind": "custom"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "product_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "count": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "generate_barcode",
+    "description": "Generate a barcode as SVG markup.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/documents/barcode",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "code128 (default), ean13, ean8, upc…"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "generate_qrcode",
+    "description": "Generate a QR code as SVG markup (e.g. a UPI payment link).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/documents/qrcode",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "description": "Pixels (default 256)"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "bulk_export_pdfs",
+    "description": "Export several invoices or quotations as PDFs (returns the export result / links).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/documents/bulk-export",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "document_type": {
+          "type": "string",
+          "enum": [
+            "invoice",
+            "quotation"
+          ]
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "document_type",
+        "ids"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

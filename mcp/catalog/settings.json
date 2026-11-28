@@ -1,0 +1,1126 @@
+[
+  {
+    "name": "get_appearance_settings",
+    "description": "Get the app colour theme and light/dark mode.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/settings/appearance",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_appearance_settings",
+    "description": "Change the app colour theme and light/dark mode.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/settings/appearance",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "color_theme": {
+          "type": "string"
+        },
+        "custom_hex": {
+          "type": "string",
+          "description": "#RRGGBB when color_theme is custom"
+        },
+        "theme_mode": {
+          "type": "string",
+          "enum": [
+            "light",
+            "dark",
+            "system"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_telegram_settings",
+    "description": "Get Telegram bot settings (connected?, what gets sent, owner chat ids).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/settings/telegram",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_telegram_settings",
+    "description": "Configure the Telegram bot used to send invoices and owner alerts. Only the fields you pass are changed; everything else keeps its current value.",
+    "spec": {
+      "kind": "merge",
+      "method": "PUT",
+      "get_path": "/api/v1/settings/telegram",
+      "put_path": "/api/v1/settings/telegram",
+      "secret_keys": [
+        "bot_token",
+        "disconnect"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "bot_token": {
+          "type": "string",
+          "description": "Bot token from @BotFather (only to set or change it)"
+        },
+        "disconnect": {
+          "type": "boolean",
+          "description": "true removes the bot"
+        },
+        "send_invoice_to_customer": {
+          "type": "boolean"
+        },
+        "send_for_pos": {
+          "type": "boolean"
+        },
+        "send_for_non_pos": {
+          "type": "boolean"
+        },
+        "notify_owner_on_invoice": {
+          "type": "boolean"
+        },
+        "owner_chat_ids": {
+          "type": "string",
+          "description": "Comma-separated Telegram chat ids that receive owner alerts"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "test_telegram",
+    "description": "Send a Telegram test message to a chat id.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/settings/telegram/test",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "chat_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "chat_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_telegram_logs",
+    "description": "Recent Telegram delivery log.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/settings/telegram/logs",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_whatsapp_invoice_settings",
+    "description": "Get the automatic WhatsApp invoice delivery settings (template, variables, PDF link).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/settings/whatsapp-invoice",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_whatsapp_invoice_settings",
+    "description": "Configure automatic WhatsApp invoice delivery (approved template, variable mapping, PDF attachment). Only the fields you pass are changed; everything else keeps its current value.",
+    "spec": {
+      "kind": "merge",
+      "method": "PUT",
+      "get_path": "/api/v1/settings/whatsapp-invoice",
+      "put_path": "/api/v1/settings/whatsapp-invoice",
+      "secret_keys": []
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "message_id": {
+          "type": "string",
+          "description": "Approved WhatsApp template id/name"
+        },
+        "language_code": {
+          "type": "string",
+          "description": "Template language, e.g. en or en_US"
+        },
+        "variable_mapping": {
+          "type": "string",
+          "description": "JSON string mapping template variables to invoice fields"
+        },
+        "store_display_name": {
+          "type": "string"
+        },
+        "template_body": {
+          "type": "string"
+        },
+        "no_loyalty_message_id": {
+          "type": "string",
+          "description": "Template used for customers without loyalty"
+        },
+        "no_loyalty_variable_mapping": {
+          "type": "string"
+        },
+        "no_loyalty_template_body": {
+          "type": "string"
+        },
+        "attach_pdf": {
+          "type": "boolean"
+        },
+        "public_base_url": {
+          "type": "string",
+          "description": "Public base URL used to build PDF links"
+        },
+        "country_code": {
+          "type": "string",
+          "description": "Default country code, e.g. 91"
+        },
+        "send_for_pos": {
+          "type": "boolean"
+        },
+        "send_for_non_pos": {
+          "type": "boolean"
+        },
+        "pdf_link_ttl_minutes": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "set_whatsapp_invoice_enabled",
+    "description": "Turn automatic WhatsApp invoice delivery on or off.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/settings/whatsapp-invoice/enabled",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "test_whatsapp_invoice",
+    "description": "Send a test WhatsApp invoice message to a phone number.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/settings/whatsapp-invoice/test",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "phone": {
+          "type": "string",
+          "description": "Phone with country code"
+        },
+        "invoice_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Invoice to use (default: latest)"
+        }
+      },
+      "required": [
+        "phone"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_whatsapp_invoice_logs",
+    "description": "Recent WhatsApp invoice delivery log.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/settings/whatsapp-invoice/logs",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "invoice_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_party_statement_settings",
+    "description": "Get default period and WhatsApp/Telegram message settings for party statements.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/settings/party-statement",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_party_statement_settings",
+    "description": "Configure party statement defaults and the WhatsApp/Telegram message. Only the fields you pass are changed; everything else keeps its current value.",
+    "spec": {
+      "kind": "merge",
+      "method": "PUT",
+      "get_path": "/api/v1/settings/party-statement",
+      "put_path": "/api/v1/settings/party-statement",
+      "secret_keys": []
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "default_period": {
+          "type": "string",
+          "description": "this_month, last_month, last_30_days, custom_days, financial_year…"
+        },
+        "default_period_days": {
+          "type": "integer"
+        },
+        "whatsapp_message_id": {
+          "type": "string"
+        },
+        "whatsapp_language_code": {
+          "type": "string"
+        },
+        "whatsapp_variable_mapping": {
+          "type": "string",
+          "description": "JSON string"
+        },
+        "whatsapp_template_body": {
+          "type": "string"
+        },
+        "whatsapp_attach_pdf": {
+          "type": "boolean"
+        },
+        "telegram_message": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "test_party_statement",
+    "description": "Send a test party statement to a phone/chat.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/settings/party-statement/test",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "channel": {
+          "type": "string",
+          "enum": [
+            "whatsapp",
+            "telegram"
+          ]
+        },
+        "phone": {
+          "type": "string"
+        },
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "from_date": {
+          "type": "string"
+        },
+        "to_date": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "channel"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_invoice_custom_fields",
+    "description": "List custom fields shown on invoices.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/settings/invoice-custom-fields",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_invoice_custom_field",
+    "description": "Add a custom field to invoices (e.g. Vehicle No., PO No.).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/settings/invoice-custom-fields",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "field_key": {
+          "type": "string",
+          "description": "Machine key, e.g. vehicle_no"
+        },
+        "field_type": {
+          "type": "string",
+          "enum": [
+            "text",
+            "number",
+            "date",
+            "boolean"
+          ]
+        },
+        "is_required": {
+          "type": "boolean"
+        },
+        "show_on_pdf": {
+          "type": "boolean"
+        },
+        "sort_order": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "label",
+        "field_key"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_invoice_custom_field",
+    "description": "Update an invoice custom field.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/settings/invoice-custom-fields/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "label": {
+          "type": "string"
+        },
+        "field_key": {
+          "type": "string"
+        },
+        "field_type": {
+          "type": "string",
+          "enum": [
+            "text",
+            "number",
+            "date",
+            "boolean"
+          ]
+        },
+        "is_required": {
+          "type": "boolean"
+        },
+        "show_on_pdf": {
+          "type": "boolean"
+        },
+        "sort_order": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "field_key"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_invoice_custom_field",
+    "description": "Delete an invoice custom field.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/settings/invoice-custom-fields/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_ca_sharing",
+    "description": "List chartered accountants the reports are shared with.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/settings/ca-sharing",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_ca_sharing",
+    "description": "Share reports with a chartered accountant.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/settings/ca-sharing",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ca_email": {
+          "type": "string",
+          "format": "email"
+        },
+        "ca_name": {
+          "type": "string"
+        },
+        "access_level": {
+          "type": "string",
+          "enum": [
+            "read_only",
+            "full_access"
+          ]
+        },
+        "is_active": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ca_email"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_ca_sharing",
+    "description": "Update a CA sharing entry.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/settings/ca-sharing/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "ca_email": {
+          "type": "string",
+          "format": "email"
+        },
+        "ca_name": {
+          "type": "string"
+        },
+        "access_level": {
+          "type": "string",
+          "enum": [
+            "read_only",
+            "full_access"
+          ]
+        },
+        "is_active": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "ca_email"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_ca_sharing",
+    "description": "Stop sharing reports with a CA.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/settings/ca-sharing/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_sale_discount_settings",
+    "description": "Get the automatic sale discount rule.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/sale-discount-settings",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_sale_discount_settings",
+    "description": "Configure the automatic sale discount rule applied at billing. Only the fields you pass are changed; everything else keeps its current value.",
+    "spec": {
+      "kind": "merge",
+      "method": "PUT",
+      "get_path": "/api/v1/sale-discount-settings",
+      "put_path": "/api/v1/sale-discount-settings",
+      "secret_keys": []
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "is_enabled": {
+          "type": "boolean"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "manual"
+          ],
+          "description": "auto = applied automatically at billing; manual = cashier applies it"
+        },
+        "discount_type": {
+          "type": "string",
+          "enum": [
+            "percent",
+            "amount"
+          ]
+        },
+        "discount_value": {
+          "type": "number"
+        },
+        "min_sale_amount": {
+          "type": "number"
+        },
+        "max_discount_amount": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_discount_transactions",
+    "description": "List sales where discounts were applied.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/discounts/transactions",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "search": {
+          "type": "string"
+        },
+        "page": {
+          "type": "integer"
+        },
+        "per_page": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_attendance_reminder_settings",
+    "description": "Get the staff attendance reminder settings.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/settings/attendance-reminder",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_attendance_reminder_settings",
+    "description": "Configure the daily staff attendance reminder. Only the fields you pass are changed; everything else keeps its current value.",
+    "spec": {
+      "kind": "merge",
+      "method": "PUT",
+      "get_path": "/api/v1/settings/attendance-reminder",
+      "put_path": "/api/v1/settings/attendance-reminder",
+      "secret_keys": []
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "reminder_time": {
+          "type": "string",
+          "description": "Time of day, HH:MM (24h, store time zone)"
+        },
+        "timezone": {
+          "type": "string",
+          "description": "IANA zone, e.g. Asia/Kolkata"
+        },
+        "remind_later_minutes": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_weighing_scale_settings",
+    "description": "Get weighing-scale (serial/CSV) integration settings.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/settings/weighing-scale",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_weighing_scale_settings",
+    "description": "Configure the weighing-scale integration used at POS and billing. Only the fields you pass are changed; everything else keeps its current value.",
+    "spec": {
+      "kind": "merge",
+      "method": "PUT",
+      "get_path": "/api/v1/settings/weighing-scale",
+      "put_path": "/api/v1/settings/weighing-scale",
+      "secret_keys": []
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "connection": {
+          "type": "string",
+          "description": "serial, usb, csv…"
+        },
+        "protocol": {
+          "type": "string"
+        },
+        "baud_rate": {
+          "type": "integer"
+        },
+        "data_bits": {
+          "type": "integer"
+        },
+        "stop_bits": {
+          "type": "integer"
+        },
+        "parity": {
+          "type": "string"
+        },
+        "scale_weight_unit": {
+          "type": "string",
+          "description": "kg or g"
+        },
+        "decimal_places": {
+          "type": "integer"
+        },
+        "min_weight": {
+          "type": "number"
+        },
+        "tare_weight": {
+          "type": "number"
+        },
+        "stable_readings_required": {
+          "type": "integer"
+        },
+        "require_stable_weight": {
+          "type": "boolean"
+        },
+        "auto_apply_on_pos": {
+          "type": "boolean"
+        },
+        "auto_apply_on_invoice": {
+          "type": "boolean"
+        },
+        "csv_import_enabled": {
+          "type": "boolean"
+        },
+        "csv_has_header": {
+          "type": "boolean"
+        },
+        "csv_delimiter": {
+          "type": "string"
+        },
+        "csv_item_match_field": {
+          "type": "string"
+        },
+        "csv_item_code_column": {
+          "type": "string"
+        },
+        "csv_plu_column": {
+          "type": "string"
+        },
+        "csv_slug_column": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "reset_user_password",
+    "description": "Reset a business user's password (they get a temporary password and must change it at next login).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/settings/users/:id/reset-password",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

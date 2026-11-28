@@ -1,0 +1,711 @@
+[
+  {
+    "name": "get_developer_settings",
+    "description": "Get platform developer configuration (super admin).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/developer-settings",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_developer_settings",
+    "description": "Update platform developer configuration (super admin).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/developer-settings",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "smtp_host": {
+          "type": "string"
+        },
+        "smtp_port": {
+          "type": "integer"
+        },
+        "smtp_username": {
+          "type": "string"
+        },
+        "smtp_password": {
+          "type": "string"
+        },
+        "smtp_from_email": {
+          "type": "string"
+        },
+        "smtp_from_name": {
+          "type": "string"
+        },
+        "smtp_encryption": {
+          "type": "string"
+        },
+        "twilio_account_sid": {
+          "type": "string"
+        },
+        "twilio_auth_token": {
+          "type": "string"
+        },
+        "twilio_from_number": {
+          "type": "string"
+        },
+        "whatsapp_access_token": {
+          "type": "string"
+        },
+        "whatsapp_phone_number_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "test_developer_email",
+    "description": "Test email server connection and sending.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/developer-settings/test-email",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "to_email": {
+          "type": "string",
+          "format": "email"
+        }
+      },
+      "required": [
+        "to_email"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "test_developer_whatsapp",
+    "description": "Test WhatsApp API connection and message sending.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/developer-settings/test-whatsapp",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "to_phone": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "to_phone"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "test_developer_sms",
+    "description": "Test SMS gateway connection and message sending.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/developer-settings/test-sms",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "to_phone": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "to_phone"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_db_maintenance_settings",
+    "description": "Get database maintenance (VACUUM/bloat cleanup) settings.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/developer-settings/db-maintenance",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_db_maintenance_settings",
+    "description": "Update database maintenance schedule and settings.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/developer-settings/db-maintenance",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "schedule_time_ist": {
+          "type": "string"
+        },
+        "vacuum_full": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "run_db_maintenance_now",
+    "description": "Trigger database maintenance (VACUUM / re-index) immediately.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/developer-settings/db-maintenance/run-now",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_db_backup_settings",
+    "description": "Get database backup schedule and cloud storage destination settings.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/developer-settings/db-backup",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_db_backup_settings",
+    "description": "Update database backup settings and cloud destination (S3/Mega/Google Drive).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/developer-settings/db-backup",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "frequency": {
+          "type": "string",
+          "description": "daily, weekly, monthly"
+        },
+        "destination_type": {
+          "type": "string",
+          "description": "local, s3, gdrive, mega"
+        },
+        "retention_days": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "run_db_backup_now",
+    "description": "Trigger a database backup snapshot immediately.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/developer-settings/db-backup/run-now",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "test_db_backup_destination",
+    "description": "Test connection to the configured database backup cloud destination.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/developer-settings/db-backup/test-destination",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "download_db_backup_record",
+    "description": "Download a database backup archive file by record ID (returns base64 encoded archive).",
+    "spec": {
+      "kind": "custom"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_db_backup_record",
+    "description": "Delete a database backup record and its archive file.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/developer-settings/db-backup/records/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_integrations_overview",
+    "description": "Which integrations are configured (AI, WhatsApp gateway, e-mail, SMS, Telegram…).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/developer-settings/integrations",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_ai_integration",
+    "description": "Get the AI provider settings (used for AI HSN search and AI bill parsing). Keys are masked.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/developer-settings/integrations/ai",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_ai_integration",
+    "description": "Configure the AI provider used for AI HSN search and AI bill parsing. Only the fields you pass are changed; everything else keeps its current value.",
+    "spec": {
+      "kind": "merge",
+      "method": "PUT",
+      "get_path": "/api/v1/developer-settings/integrations/ai",
+      "put_path": "/api/v1/developer-settings/integrations/ai",
+      "secret_keys": [
+        "api_key",
+        "gemini_api_key",
+        "clear_api_key",
+        "clear_gemini_api_key"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "enable_ai_hsn_search": {
+          "type": "boolean"
+        },
+        "enable_ai_bill_parsing": {
+          "type": "boolean"
+        },
+        "provider": {
+          "type": "string",
+          "description": "openai, anthropic, gemini, openrouter, ollama, custom"
+        },
+        "model": {
+          "type": "string"
+        },
+        "base_url": {
+          "type": "string",
+          "description": "For custom/OpenAI-compatible providers"
+        },
+        "api_key": {
+          "type": "string",
+          "description": "Only to set or change the key"
+        },
+        "clear_api_key": {
+          "type": "boolean"
+        },
+        "gemini_api_key": {
+          "type": "string"
+        },
+        "clear_gemini_api_key": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_ai_models",
+    "description": "List models available from an AI provider (uses the saved key unless api_key is given).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/developer-settings/integrations/ai/models",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "enable_ai_hsn_search": {
+          "type": "boolean"
+        },
+        "enable_ai_bill_parsing": {
+          "type": "boolean"
+        },
+        "provider": {
+          "type": "string",
+          "description": "openai, anthropic, gemini, openrouter, ollama, custom"
+        },
+        "model": {
+          "type": "string"
+        },
+        "base_url": {
+          "type": "string",
+          "description": "For custom/OpenAI-compatible providers"
+        },
+        "api_key": {
+          "type": "string",
+          "description": "Only to set or change the key"
+        },
+        "clear_api_key": {
+          "type": "boolean"
+        },
+        "gemini_api_key": {
+          "type": "string"
+        },
+        "clear_gemini_api_key": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "test_ai_integration",
+    "description": "Send a test request to the AI provider.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/developer-settings/integrations/ai/test",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "enable_ai_hsn_search": {
+          "type": "boolean"
+        },
+        "enable_ai_bill_parsing": {
+          "type": "boolean"
+        },
+        "provider": {
+          "type": "string",
+          "description": "openai, anthropic, gemini, openrouter, ollama, custom"
+        },
+        "model": {
+          "type": "string"
+        },
+        "base_url": {
+          "type": "string",
+          "description": "For custom/OpenAI-compatible providers"
+        },
+        "api_key": {
+          "type": "string",
+          "description": "Only to set or change the key"
+        },
+        "clear_api_key": {
+          "type": "boolean"
+        },
+        "gemini_api_key": {
+          "type": "string"
+        },
+        "clear_gemini_api_key": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_whatsapp_gateway_integration",
+    "description": "Get the WhatsApp gateway settings (provider, phone number id). Keys are masked.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/developer-settings/integrations/whatsapp-gateway",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_whatsapp_gateway_integration",
+    "description": "Configure the WhatsApp gateway used for invoices, statements and campaigns. Only the fields you pass are changed; everything else keeps its current value.",
+    "spec": {
+      "kind": "merge",
+      "method": "PUT",
+      "get_path": "/api/v1/developer-settings/integrations/whatsapp-gateway",
+      "put_path": "/api/v1/developer-settings/integrations/whatsapp-gateway",
+      "secret_keys": [
+        "api_key",
+        "clear_api_key"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string",
+          "description": "e.g. meta, twilio, gupshup, wati"
+        },
+        "api_key": {
+          "type": "string",
+          "description": "Only to set or change the key"
+        },
+        "clear_api_key": {
+          "type": "boolean"
+        },
+        "phone_number_id": {
+          "type": "string"
+        },
+        "account_sid": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "download_db_backup",
+    "description": "Download a stored database backup file by record id (super admin). Large backups exceed the download limit; fetch them from the storage destination instead.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/developer-settings/db-backup/records/:id/download",
+      "file_name": "backup.dump"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

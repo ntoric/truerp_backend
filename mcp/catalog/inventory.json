@@ -1,0 +1,1923 @@
+[
+  {
+    "name": "list_warehouses",
+    "description": "List warehouses/outlets.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/warehouses",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "is_active": {
+          "type": "boolean"
+        },
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_warehouse",
+    "description": "Get a warehouse by ID.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/warehouses/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_warehouse",
+    "description": "Create a warehouse/outlet.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/warehouses",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string",
+          "description": "Unique short code, e.g. WH1"
+        },
+        "address": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "pincode": {
+          "type": "string"
+        },
+        "contact_person": {
+          "type": "string"
+        },
+        "contact_phone": {
+          "type": "string"
+        },
+        "contact_email": {
+          "type": "string"
+        },
+        "is_default": {
+          "type": "boolean"
+        },
+        "is_active": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "code"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_warehouse",
+    "description": "Update a warehouse.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/warehouses/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "name": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string",
+          "description": "Unique short code, e.g. WH1"
+        },
+        "address": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "pincode": {
+          "type": "string"
+        },
+        "contact_person": {
+          "type": "string"
+        },
+        "contact_phone": {
+          "type": "string"
+        },
+        "contact_email": {
+          "type": "string"
+        },
+        "is_default": {
+          "type": "boolean"
+        },
+        "is_active": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_warehouse",
+    "description": "Delete a warehouse.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/warehouses/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_warehouse_stock",
+    "description": "Get consolidated stock levels for all items in a warehouse.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/warehouses/:id/stock",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "bulk_delete_warehouses",
+    "description": "Delete many warehouses at once.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/warehouses/bulk/delete",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID"
+          }
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "bulk_update_warehouse_status",
+    "description": "Activate/deactivate many warehouses.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/warehouses/bulk/update-status",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID"
+          }
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ids",
+        "is_active"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_stock_balance",
+    "description": "Consolidated stock balance per product+warehouse (quantity, avg cost, value).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/inventory/balance",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "outlet_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Warehouse/outlet ID (use list_warehouses)"
+        },
+        "product_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_inventory_valuation",
+    "description": "Inventory valuation report (total value, per-product cost valuation).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/inventory/valuation",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "outlet_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Warehouse/outlet ID (use list_warehouses)"
+        },
+        "as_of": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_inventory_stats",
+    "description": "Inventory summary widgets: stock value, units, product count, low-stock count.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/inventory/stats",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_low_stock_alerts",
+    "description": "Products at or below their min-stock threshold, per warehouse.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/inventory/alerts/low-stock",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_inventory_items",
+    "description": "Products formatted for inventory dropdown selection.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/inventory/items",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_inventory_stocks",
+    "description": "Raw inventory stock rows (per product + warehouse + batch).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/inventory/stocks",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "outlet_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Warehouse/outlet ID (use list_warehouses)"
+        },
+        "product_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_product_stock",
+    "description": "Stock rows for one product across warehouses/batches.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/inventory/stocks/products/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Product ID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "search_stock_by_item_code",
+    "description": "Look up stock by item code.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/inventory/stocks/search",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "item_code": {
+          "type": "string"
+        },
+        "outlet_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Warehouse/outlet ID (use list_warehouses)"
+        }
+      },
+      "required": [
+        "item_code"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_stock_entries",
+    "description": "List stock ledger entries (purchase/sale/adjustment/transfer/opening).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/inventory/entries",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "product_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "entry_type": {
+          "type": "string",
+          "description": "purchase|sale|adjustment|transfer|opening"
+        },
+        "outlet_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Warehouse/outlet ID (use list_warehouses)"
+        },
+        "approval_status": {
+          "type": "string",
+          "description": "pending|approved|rejected"
+        },
+        "from_date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "to_date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_stock_entry",
+    "description": "Record a stock entry (opening stock, manual purchase in, adjustment, etc.).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/inventory/entries",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "item_name": {
+          "type": "string"
+        },
+        "product_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "outlet_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Warehouse/outlet ID (use list_warehouses)"
+        },
+        "entry_type": {
+          "type": "string",
+          "enum": [
+            "purchase",
+            "sale",
+            "adjustment",
+            "transfer",
+            "opening"
+          ]
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "cost_price": {
+          "type": "number"
+        },
+        "batch_no": {
+          "type": "string"
+        },
+        "item_code": {
+          "type": "string"
+        },
+        "mfg_date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "exp_date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "notes": {
+          "type": "string"
+        },
+        "reference_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "reference_type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "item_name",
+        "outlet_id",
+        "entry_type",
+        "quantity"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_stock_entry",
+    "description": "Update a pending stock entry.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/inventory/entries/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "cost_price": {
+          "type": "number"
+        },
+        "batch_no": {
+          "type": "string"
+        },
+        "item_code": {
+          "type": "string"
+        },
+        "mfg_date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "exp_date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "approve_stock_entry",
+    "description": "Approve a pending stock entry.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/inventory/entries/:id/approve",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "reject_stock_entry",
+    "description": "Reject a pending stock entry.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/inventory/entries/:id/reject",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "approve_all_stock_entries",
+    "description": "Approve all pending stock entries (optionally filtered to a reference).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/inventory/entries/approve-all",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "reference_id": {
+          "type": "string"
+        },
+        "reference_type": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_stock_transfers",
+    "description": "List inter-warehouse stock transfers.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/inventory/transfers",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "description": "draft|submitted|received|cancelled"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_stock_transfer",
+    "description": "Create a stock transfer between warehouses.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/inventory/transfers",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "from_outlet_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Source warehouse (default warehouse if omitted)"
+        },
+        "to_outlet_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Destination warehouse"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "product_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "UUID"
+              },
+              "quantity": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "product_id",
+              "quantity"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "to_outlet_id",
+        "items"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_stock_transfer",
+    "description": "Get a stock transfer with its items.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/inventory/transfers/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "submit_stock_transfer",
+    "description": "Submit a draft transfer (marks goods as sent).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/inventory/transfers/:id/submit",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "receive_stock_transfer",
+    "description": "Receive a submitted transfer into the destination warehouse.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/inventory/transfers/:id/receive",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "item_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "UUID"
+              },
+              "received_quantity": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "item_id",
+              "received_quantity"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Partial receive quantities per item"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "adjust_stock",
+    "description": "Manually adjust stock quantity for an item in a warehouse (stock correction).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/inventory/stocks/adjust",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "item_name": {
+          "type": "string"
+        },
+        "product_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "outlet_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Warehouse/outlet ID (use list_warehouses)"
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Signed quantity — positive adds, negative removes"
+        },
+        "batch_no": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "item_name",
+        "outlet_id",
+        "quantity"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "reserve_stock",
+    "description": "Reserve stock for an order (moves qty to reserved).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/inventory/stocks/reserve",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "product_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "outlet_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Warehouse/outlet ID (use list_warehouses)"
+        },
+        "quantity": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "batch_no": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "product_id",
+        "outlet_id",
+        "quantity"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "release_stock",
+    "description": "Release previously reserved stock.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/inventory/stocks/release",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "product_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "outlet_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Warehouse/outlet ID (use list_warehouses)"
+        },
+        "quantity": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "batch_no": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "product_id",
+        "outlet_id",
+        "quantity"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "refresh_closing_stock",
+    "description": "Rebuild the materialized daily closing-stock snapshots (run after backdated changes).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/inventory/snapshots/refresh-closing",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "from_date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_serial_numbers",
+    "description": "List serial numbers (in_stock/sold/returned/damaged).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/serial-numbers",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "product_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "status": {
+          "type": "string"
+        },
+        "warehouse_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_serial_number",
+    "description": "Register one serial number for a product.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/serial-numbers",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "product_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "serial_number": {
+          "type": "string"
+        },
+        "warehouse_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "batch_no": {
+          "type": "string"
+        },
+        "mfg_date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "exp_date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "cost_price": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "product_id",
+        "serial_number"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "bulk_create_serial_numbers",
+    "description": "Register many serial numbers for a product at once.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/serial-numbers/bulk",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "product_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "serial_numbers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "warehouse_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "batch_no": {
+          "type": "string"
+        },
+        "mfg_date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "exp_date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "cost_price": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "product_id",
+        "serial_numbers"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_serial_number",
+    "description": "Get a serial number record.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/serial-numbers/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_serial_number",
+    "description": "Update a serial number's status/warehouse/notes.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/serial-numbers/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "status": {
+          "type": "string",
+          "description": "in_stock|sold|returned|damaged"
+        },
+        "warehouse_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "invoice_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_serial_number",
+    "description": "Delete a serial number record.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/serial-numbers/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_stock_movements",
+    "description": "Item-wise stock movement register (in/out with source documents). Defaults to the current month.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/inventory/movements",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "from_date": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to_date": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        },
+        "category": {
+          "type": "string"
+        },
+        "item_name": {
+          "type": "string"
+        },
+        "item_code": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "description": "sale, purchase, return, adjustment, transfer…"
+        },
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        },
+        "sort": {
+          "type": "string",
+          "enum": [
+            "asc",
+            "desc"
+          ]
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_stock_movement_summary",
+    "description": "Totals of stock in/out by type for a period.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/inventory/movements/summary",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "from_date": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to_date": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        },
+        "category": {
+          "type": "string"
+        },
+        "item_name": {
+          "type": "string"
+        },
+        "item_code": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "description": "sale, purchase, return, adjustment, transfer…"
+        },
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_stock_snapshot_position",
+    "description": "Stock position (quantity and value) as of a date, from snapshots.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/inventory/snapshots/position",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_opening_stock_overrides",
+    "description": "List manual opening-stock overrides used by snapshot reports.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/inventory/snapshots/opening-overrides",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "upsert_opening_stock_override",
+    "description": "Set the opening stock quantity/value for a date (overrides the computed snapshot).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/inventory/snapshots/opening-override",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "YYYY-MM-DD"
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "value": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "date",
+        "quantity",
+        "value"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_opening_stock_override",
+    "description": "Delete an opening-stock override (super admin).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/inventory/snapshots/opening-override/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "bulk_adjust_stock_csv",
+    "description": "Adjust stock for many items from a CSV (runs as a background job; poll get_bulk_adjust_stock_job).",
+    "spec": {
+      "kind": "upload",
+      "method": "POST",
+      "path": "/api/v1/inventory/stocks/bulk-adjust",
+      "field": "file",
+      "default_file_name": ""
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "outlet_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Warehouse/outlet to adjust"
+        },
+        "csv_data": {
+          "type": "string",
+          "description": "The file content as plain text (CSV). Use this OR file_base64."
+        },
+        "file_base64": {
+          "type": "string",
+          "description": "The file content, base64-encoded (Excel, ZIP, images, PDF). Use this OR csv_data."
+        },
+        "file_name": {
+          "type": "string",
+          "description": "File name including extension, e.g. 'parties.csv' or 'stock.xlsx'"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_bulk_adjust_stock_job",
+    "description": "Status of a bulk stock adjustment job.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/inventory/stocks/bulk-adjust/jobs/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "bulk_update_stock_csv",
+    "description": "Set stock quantities for many items from a CSV (pass the CSV text as csv_data).",
+    "spec": {
+      "kind": "upload",
+      "method": "POST",
+      "path": "/api/v1/inventory/stocks/bulk-update/csv",
+      "field": "file",
+      "default_file_name": ""
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "csv_data": {
+          "type": "string",
+          "description": "The file content as plain text (CSV). Use this OR file_base64."
+        },
+        "file_base64": {
+          "type": "string",
+          "description": "The file content, base64-encoded (Excel, ZIP, images, PDF). Use this OR csv_data."
+        },
+        "file_name": {
+          "type": "string",
+          "description": "File name including extension, e.g. 'parties.csv' or 'stock.xlsx'"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "bulk_update_stock_excel",
+    "description": "Set stock quantities for many items from an Excel file (file_base64).",
+    "spec": {
+      "kind": "upload",
+      "method": "POST",
+      "path": "/api/v1/inventory/stocks/bulk-update/excel",
+      "field": "file",
+      "default_file_name": "stock.xlsx"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "csv_data": {
+          "type": "string",
+          "description": "The file content as plain text (CSV). Use this OR file_base64."
+        },
+        "file_base64": {
+          "type": "string",
+          "description": "The file content, base64-encoded (Excel, ZIP, images, PDF). Use this OR csv_data."
+        },
+        "file_name": {
+          "type": "string",
+          "description": "File name including extension, e.g. 'parties.csv' or 'stock.xlsx'"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+]

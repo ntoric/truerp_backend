@@ -1,0 +1,72 @@
+[
+  {
+    "name": "link_my_chat",
+    "title": "Link this chat to my TruERP account",
+    "description": "Link this WhatsApp/Telegram chat to the user's TruERP account with the one-time code they created in TruERP (Profile → Chat access). Use it when the user sends a code such as \"link ABCD-EFGH\" or when another tool says STAFF_NOT_LINKED. Codes are 8 letters/digits and expire after 10 minutes. Never invent a code.",
+    "spec": {
+      "kind": "native"
+    },
+    "annotations": {
+      "title": "Link this chat",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 20,
+          "description": "The link code exactly as the user sent it, e.g. ABCD-EFGH"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "unlink_my_chat",
+    "title": "Unlink this chat",
+    "description": "Disconnect this chat from the user's TruERP account (when they ask to unlink, log out or stop access from this chat).",
+    "spec": {
+      "kind": "native"
+    },
+    "annotations": {
+      "title": "Unlink this chat",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "my_chat_access",
+    "title": "Who am I in TruERP",
+    "description": "Show which TruERP user this chat is linked to, their role and what the chat may do (view only, make changes, admin). Use it when the user asks who they are logged in as or what they can do.",
+    "spec": {
+      "kind": "native"
+    },
+    "annotations": {
+      "title": "Who am I",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  }
+]

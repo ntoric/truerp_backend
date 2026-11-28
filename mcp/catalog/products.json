@@ -1,0 +1,1518 @@
+[
+  {
+    "name": "list_products",
+    "description": "List products/services with search, category/unit filters and optional pagination. Includes current stock when available.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/products",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        },
+        "category": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_product",
+    "description": "Get a product by ID (with images and variants).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/products/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_product",
+    "description": "Create a product or service item.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/products",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Product/service name"
+        },
+        "sku": {
+          "type": "string",
+          "description": "SKU / barcode"
+        },
+        "item_code": {
+          "type": "string",
+          "description": "Internal item code (auto-generatable via generate_item_code)"
+        },
+        "plu": {
+          "type": "string",
+          "description": "Scale PLU code"
+        },
+        "category": {
+          "type": "string",
+          "description": "Category name"
+        },
+        "purchase_price": {
+          "type": "number"
+        },
+        "sale_price": {
+          "type": "number"
+        },
+        "mrp": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "description": "PCS, KG, LTR, MTR, BOX, etc. (see list_product_units)"
+        },
+        "min_stock": {
+          "type": "number",
+          "description": "Low-stock threshold"
+        },
+        "tax_rate": {
+          "type": "number",
+          "description": "Default GST % (0, 5, 12, 18, 28)"
+        },
+        "gst_enabled": {
+          "type": "boolean"
+        },
+        "item_type": {
+          "type": "string",
+          "description": "product | service"
+        },
+        "low_stock_alert": {
+          "type": "boolean"
+        },
+        "hsn_code": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "discount": {
+          "type": "string"
+        },
+        "enable_batching": {
+          "type": "boolean"
+        },
+        "sale_price_with_tax": {
+          "type": "boolean",
+          "description": "Whether sale_price already includes tax"
+        },
+        "purchase_price_with_tax": {
+          "type": "boolean"
+        },
+        "image_url": {
+          "type": "string"
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_product",
+    "description": "Update a product.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/products/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "name": {
+          "type": "string",
+          "description": "Product/service name"
+        },
+        "sku": {
+          "type": "string",
+          "description": "SKU / barcode"
+        },
+        "item_code": {
+          "type": "string",
+          "description": "Internal item code (auto-generatable via generate_item_code)"
+        },
+        "plu": {
+          "type": "string",
+          "description": "Scale PLU code"
+        },
+        "category": {
+          "type": "string",
+          "description": "Category name"
+        },
+        "purchase_price": {
+          "type": "number"
+        },
+        "sale_price": {
+          "type": "number"
+        },
+        "mrp": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "description": "PCS, KG, LTR, MTR, BOX, etc. (see list_product_units)"
+        },
+        "min_stock": {
+          "type": "number",
+          "description": "Low-stock threshold"
+        },
+        "tax_rate": {
+          "type": "number",
+          "description": "Default GST % (0, 5, 12, 18, 28)"
+        },
+        "gst_enabled": {
+          "type": "boolean"
+        },
+        "item_type": {
+          "type": "string",
+          "description": "product | service"
+        },
+        "low_stock_alert": {
+          "type": "boolean"
+        },
+        "hsn_code": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "discount": {
+          "type": "string"
+        },
+        "enable_batching": {
+          "type": "boolean"
+        },
+        "sale_price_with_tax": {
+          "type": "boolean",
+          "description": "Whether sale_price already includes tax"
+        },
+        "purchase_price_with_tax": {
+          "type": "boolean"
+        },
+        "image_url": {
+          "type": "string"
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_product",
+    "description": "Delete a product (soft delete).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/products/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_product_units",
+    "description": "List the units of measure configured/used.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/products/units",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "generate_item_code",
+    "description": "Generate the next available item code for a unit prefix.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/products/generate-item-code",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "unit": {
+          "type": "string",
+          "description": "Unit prefix, default PCS"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "check_item_code",
+    "description": "Check whether an item code is already in use.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/products/check-item-code",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "item_code": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "item_code"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "next_product_plu",
+    "description": "Get the next available scale PLU number.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/products/next-plu",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "check_product_plu",
+    "description": "Check whether a PLU is already assigned.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/products/check-plu",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "plu": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "plu"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_product_variants",
+    "description": "List variants of a product.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/products/:id/variants",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_product_variant",
+    "description": "Create a product variant (e.g. size/color).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/products/:id/variants",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Product ID"
+        },
+        "variant_name": {
+          "type": "string"
+        },
+        "variant_sku": {
+          "type": "string"
+        },
+        "variant_barcode": {
+          "type": "string"
+        },
+        "attributes": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "e.g. {color:'red',size:'M'}"
+        },
+        "stock_qty": {
+          "type": "number"
+        },
+        "purchase_price": {
+          "type": "number"
+        },
+        "sale_price": {
+          "type": "number"
+        },
+        "mrp": {
+          "type": "number"
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "variant_name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_product_variant",
+    "description": "Get a product variant by ID.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/product-variants/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_product_variant",
+    "description": "Update a product variant.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/product-variants/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "variant_name": {
+          "type": "string"
+        },
+        "variant_sku": {
+          "type": "string"
+        },
+        "variant_barcode": {
+          "type": "string"
+        },
+        "attributes": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "stock_qty": {
+          "type": "number"
+        },
+        "purchase_price": {
+          "type": "number"
+        },
+        "sale_price": {
+          "type": "number"
+        },
+        "mrp": {
+          "type": "number"
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_product_variant",
+    "description": "Delete a product variant.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/product-variants/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_product_images",
+    "description": "List images attached to a product.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/products/:id/images",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "add_product_image",
+    "description": "Attach an image to a product by URL (or uploaded file URL).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/products/:id/images",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Product ID"
+        },
+        "image_url": {
+          "type": "string"
+        },
+        "alt_text": {
+          "type": "string"
+        },
+        "is_primary": {
+          "type": "boolean"
+        },
+        "sort_order": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "image_url"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_product_image",
+    "description": "Update a product image (alt text, primary flag, order).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/product-images/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "alt_text": {
+          "type": "string"
+        },
+        "is_primary": {
+          "type": "boolean"
+        },
+        "sort_order": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_product_image",
+    "description": "Delete a product image.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/product-images/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "reorder_product_images",
+    "description": "Reorder a product's images.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/product-images/:product-id/reorder",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "product_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Product ID"
+        },
+        "image_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID"
+          }
+        }
+      },
+      "required": [
+        "product_id",
+        "image_ids"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_categories",
+    "description": "List product categories (hierarchical via parent_id).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/categories",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_category",
+    "description": "Get a category by ID.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/categories/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_category",
+    "description": "Create a product category.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/categories",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "parent_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Parent category for nesting"
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_category",
+    "description": "Update a category.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/categories/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "parent_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_category",
+    "description": "Delete a category.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/categories/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "bulk_delete_categories",
+    "description": "Delete many categories at once.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/categories/bulk/delete",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID"
+          }
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "bulk_update_category_status",
+    "description": "Activate/deactivate many categories at once.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/categories/bulk/update-status",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID"
+          }
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ids",
+        "is_active"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_expense_categories",
+    "description": "List expense categories.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/expense-categories",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_expense_category",
+    "description": "Create an expense category.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/expense-categories",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_expense_category",
+    "description": "Update an expense category.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/expense-categories/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_expense_category",
+    "description": "Delete an expense category.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/expense-categories/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_expense_category",
+    "description": "Get one expense category.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/expense-categories/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_products_csv",
+    "description": "Download the product list as CSV.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/products/export/csv",
+      "file_name": "products.csv"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        },
+        "category": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_products_excel",
+    "description": "Download the product list as Excel.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/products/export/excel",
+      "file_name": "products.xlsx"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        },
+        "category": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "import_products_csv",
+    "description": "Import or update products from a CSV file (pass the CSV text as csv_data).",
+    "spec": {
+      "kind": "upload",
+      "method": "POST",
+      "path": "/api/v1/products/import/csv",
+      "field": "file",
+      "default_file_name": ""
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "csv_data": {
+          "type": "string",
+          "description": "The file content as plain text (CSV). Use this OR file_base64."
+        },
+        "file_base64": {
+          "type": "string",
+          "description": "The file content, base64-encoded (Excel, ZIP, images, PDF). Use this OR csv_data."
+        },
+        "file_name": {
+          "type": "string",
+          "description": "File name including extension, e.g. 'parties.csv' or 'stock.xlsx'"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "import_products_excel",
+    "description": "Import or update products from an Excel file (file_base64 + file_name ending .xlsx).",
+    "spec": {
+      "kind": "upload",
+      "method": "POST",
+      "path": "/api/v1/products/import/excel",
+      "field": "file",
+      "default_file_name": "products.xlsx"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "csv_data": {
+          "type": "string",
+          "description": "The file content as plain text (CSV). Use this OR file_base64."
+        },
+        "file_base64": {
+          "type": "string",
+          "description": "The file content, base64-encoded (Excel, ZIP, images, PDF). Use this OR csv_data."
+        },
+        "file_name": {
+          "type": "string",
+          "description": "File name including extension, e.g. 'parties.csv' or 'stock.xlsx'"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "print_product_label",
+    "description": "Generate barcode labels for one product.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/products/:id/print-label",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "label_size": {
+          "type": "string",
+          "description": "e.g. 50x25, 38x25, a4-65"
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "json",
+            "html"
+          ],
+          "description": "json (default) returns label data; html returns printable HTML"
+        },
+        "start_position": {
+          "type": "integer"
+        },
+        "preview": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "print_product_labels",
+    "description": "Generate barcode labels for several products.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/products/print-labels",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "product_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "UUID"
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "product_id",
+              "quantity"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "label_size": {
+          "type": "string",
+          "description": "e.g. 50x25, 38x25, a4-65"
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "json",
+            "html"
+          ],
+          "description": "json (default) returns label data; html returns printable HTML"
+        },
+        "start_position": {
+          "type": "integer"
+        },
+        "preview": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

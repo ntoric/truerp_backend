@@ -218,6 +218,9 @@ func grantScope(requested, allowed string) string {
 	return strings.Join(out, " ")
 }
 
+// OAuthIssuerURL is this backend's OAuth issuer (authorization server) URL.
+func OAuthIssuerURL(c *gin.Context) string { return oauthIssuerURL(c) }
+
 func oauthIssuerURL(c *gin.Context) string {
 	if v := strings.TrimRight(strings.TrimSpace(os.Getenv("OAUTH_ISSUER_URL")), "/"); v != "" {
 		return v

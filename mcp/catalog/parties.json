@@ -1,0 +1,2191 @@
+[
+  {
+    "name": "list_parties",
+    "description": "List parties (customers/vendors) with search, category/type filters and optional pagination.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/parties",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        },
+        "category": {
+          "type": "string"
+        },
+        "party_type": {
+          "type": "string",
+          "description": "customer | vendor"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_party",
+    "description": "Get a party by ID.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/parties/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_party_stats",
+    "description": "Get aggregate party stats (total parties, to-collect, to-pay).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/parties/stats",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_party",
+    "description": "Create a customer or vendor.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/parties",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Party display name"
+        },
+        "phone": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "gstin": {
+          "type": "string",
+          "description": "15-char GSTIN"
+        },
+        "address": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "pincode": {
+          "type": "string"
+        },
+        "state_code": {
+          "type": "string",
+          "description": "2-digit GST state code"
+        },
+        "category": {
+          "type": "string",
+          "description": "Free-form grouping/category label"
+        },
+        "party_type": {
+          "type": "string",
+          "description": "customer | vendor | both"
+        },
+        "opening_balance": {
+          "type": "number",
+          "description": "Positive = party owes you (receivable); negative = you owe party"
+        },
+        "balance": {
+          "type": "number"
+        },
+        "credit_limit": {
+          "type": "number"
+        },
+        "tan": {
+          "type": "string"
+        },
+        "pan": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "party_type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_party",
+    "description": "Update a party.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/parties/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "name": {
+          "type": "string",
+          "description": "Party display name"
+        },
+        "phone": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "gstin": {
+          "type": "string",
+          "description": "15-char GSTIN"
+        },
+        "address": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "pincode": {
+          "type": "string"
+        },
+        "state_code": {
+          "type": "string",
+          "description": "2-digit GST state code"
+        },
+        "category": {
+          "type": "string",
+          "description": "Free-form grouping/category label"
+        },
+        "party_type": {
+          "type": "string",
+          "description": "customer | vendor | both"
+        },
+        "opening_balance": {
+          "type": "number",
+          "description": "Positive = party owes you (receivable); negative = you owe party"
+        },
+        "balance": {
+          "type": "number"
+        },
+        "credit_limit": {
+          "type": "number"
+        },
+        "tan": {
+          "type": "string"
+        },
+        "pan": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_party",
+    "description": "Delete a party (soft delete).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/parties/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_party_ledger",
+    "description": "Get the full ledger for a party: opening balance, every transaction (invoices, payments, returns, notes) and running balance.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/parties/:id/ledger",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "from": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "to": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_party_ledger_pdf",
+    "description": "Download a party ledger as PDF (base64 blob).",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/parties/:id/ledger/pdf",
+      "file_name": "party-ledger.pdf"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "from": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "to": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_party_aging",
+    "description": "Get receivable/payable aging buckets for a party.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/customer-statements/parties/:id/aging",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_aging_report",
+    "description": "Get aging report across all parties (outstanding bucketed by age).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/customer-statements/aging-report",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "bulk_delete_parties",
+    "description": "Delete many parties at once. Pass ids, or all_matching+filters to delete by filter.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/parties/bulk/delete",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID"
+          }
+        },
+        "all_matching": {
+          "type": "boolean"
+        },
+        "filters": {
+          "type": "object",
+          "properties": {
+            "search": {
+              "type": "string"
+            },
+            "category": {
+              "type": "string"
+            },
+            "party_type": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "bulk_update_party_category",
+    "description": "Assign a category label to many parties at once.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/parties/bulk/update-category",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID"
+          }
+        },
+        "category": {
+          "type": "string"
+        },
+        "all_matching": {
+          "type": "boolean"
+        },
+        "filters": {
+          "type": "object",
+          "properties": {
+            "search": {
+              "type": "string"
+            },
+            "category": {
+              "type": "string"
+            },
+            "party_type": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "category"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_loyalty_settings",
+    "description": "Get loyalty program settings.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/loyalty/settings",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_loyalty_settings",
+    "description": "Update loyalty program settings.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/loyalty/settings",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "is_enabled": {
+          "type": "boolean"
+        },
+        "spend_amount": {
+          "type": "number",
+          "description": "Amount spent to earn points_per_spend points"
+        },
+        "points_per_spend": {
+          "type": "integer"
+        },
+        "point_value": {
+          "type": "number",
+          "description": "Currency value per redeemed point"
+        },
+        "min_redeem_points": {
+          "type": "integer"
+        },
+        "max_redeem_percent": {
+          "type": "number"
+        },
+        "reward_type": {
+          "type": "string",
+          "enum": [
+            "points",
+            "cash"
+          ],
+          "description": "points = earn/redeem points; cash = credit cashback_percent of each bill as ₹ cashback"
+        },
+        "cashback_percent": {
+          "type": "number",
+          "description": "Cash mode: % of bill credited as ₹ cashback"
+        },
+        "min_redeem_amount": {
+          "type": "number",
+          "description": "Cash mode: minimum ₹ cashback per redemption"
+        },
+        "earn_basis": {
+          "type": "string",
+          "enum": [
+            "bill",
+            "margin",
+            "category"
+          ],
+          "description": "bill = earn rate applies to bill total; margin = applies to profit on items meeting min_margin_percent; category = rewards come from loyalty categories (configured in the app's Loyalty page)"
+        },
+        "min_margin_percent": {
+          "type": "number",
+          "description": "Margin basis: minimum item margin % on selling price for an item to earn rewards"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_loyalty_stats",
+    "description": "Get loyalty program stats.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/loyalty/stats",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_loyalty_transactions",
+    "description": "List loyalty point transactions (earn/redeem/adjust/expire).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/loyalty/transactions",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_loyalty_customers",
+    "description": "List customers with their loyalty point balances.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/loyalty/customers",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_party_loyalty_balance",
+    "description": "Get a party's current loyalty point balance.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/loyalty/parties/:party_id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "party_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "adjust_party_loyalty",
+    "description": "Manually adjust a party's loyalty points or ₹ cashback balance (positive or negative).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/loyalty/parties/:party_id/adjust",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "points": {
+          "type": "integer",
+          "description": "Points delta (points mode)"
+        },
+        "amount": {
+          "type": "number",
+          "description": "₹ cashback delta (cash mode)"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "party_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_loyalty_excluded_customers",
+    "description": "List customers excluded from the loyalty program (they neither earn nor redeem).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/loyalty/excluded",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "set_party_loyalty_exclusion",
+    "description": "Exclude a customer from the loyalty program (no earning or redemption; balance is kept) or include them again.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/loyalty/parties/:party_id/exclusion",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "excluded": {
+          "type": "boolean",
+          "description": "true = exclude from loyalty, false = include again"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Optional reason, recorded in the audit log"
+        }
+      },
+      "required": [
+        "party_id",
+        "excluded"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "calculate_loyalty_redemption",
+    "description": "Preview how many points can be redeemed against a bill amount.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/loyalty/calculate-redemption",
+      "param_style": "body",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "bill_amount": {
+          "type": "number"
+        },
+        "points": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "party_id",
+        "bill_amount"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "generate_customer_statement",
+    "description": "Generate a customer account statement for a date range.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/customer-statements",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "from_date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "to_date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        }
+      },
+      "required": [
+        "party_id",
+        "from_date",
+        "to_date"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_customer_statements",
+    "description": "List generated customer statements.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/customer-statements",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_customer_statement",
+    "description": "Get a customer statement by ID.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/customer-statements/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_customer_statement",
+    "description": "Delete a customer statement.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/customer-statements/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_customer_statement_pdf",
+    "description": "Download a customer statement PDF (base64 blob).",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/customer-statements/:id/pdf",
+      "file_name": "customer-statement.pdf"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_party_ledger_excel",
+    "description": "Download a party's ledger as Excel.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/parties/:id/ledger/excel",
+      "file_name": "party-ledger.xlsx"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "from_date": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to_date": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_party_statement_pdf",
+    "description": "Download a party's account statement as PDF.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/parties/:id/statement/pdf",
+      "file_name": "statement.pdf"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "from_date": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to_date": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_parties_pdf",
+    "description": "Download the party list (with balances) as PDF.",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/parties/pdf",
+      "file_name": "parties.pdf"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        },
+        "category": {
+          "type": "string"
+        },
+        "party_type": {
+          "type": "string"
+        },
+        "balance": {
+          "type": "string",
+          "description": "receivable | payable | zero"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "send_party_statement",
+    "description": "Send a party their account statement on WhatsApp or Telegram.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/parties/:id/statement/send",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "channel": {
+          "type": "string",
+          "enum": [
+            "whatsapp",
+            "telegram"
+          ]
+        },
+        "from_date": {
+          "type": "string"
+        },
+        "to_date": {
+          "type": "string"
+        },
+        "recipient": {
+          "type": "string",
+          "description": "Override phone / chat id"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "send_party_statements_bulk",
+    "description": "Send statements to many parties at once (selected ids, or all parties matching filters).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/parties/statement/send-bulk",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "channel": {
+          "type": "string",
+          "enum": [
+            "whatsapp",
+            "telegram"
+          ]
+        },
+        "from_date": {
+          "type": "string"
+        },
+        "to_date": {
+          "type": "string"
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID"
+          }
+        },
+        "all_matching": {
+          "type": "boolean"
+        },
+        "filters": {
+          "type": "object",
+          "properties": {
+            "search": {
+              "type": "string"
+            },
+            "category": {
+              "type": "string"
+            },
+            "party_type": {
+              "type": "string"
+            },
+            "balance": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "description": "Used with all_matching=true"
+        },
+        "include_zero_balance": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_party_statement_logs",
+    "description": "Delivery log of sent party statements.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/parties/statement/logs",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "channel": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_party_statement_exclusions",
+    "description": "Parties excluded from bulk/scheduled statements.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/parties/statement/exclusions",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "add_party_statement_exclusions",
+    "description": "Exclude parties from bulk/scheduled statements.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/parties/statement/exclusions",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "party_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID"
+          }
+        },
+        "all_matching": {
+          "type": "boolean"
+        },
+        "filters": {
+          "type": "object",
+          "properties": {
+            "search": {
+              "type": "string"
+            },
+            "category": {
+              "type": "string"
+            },
+            "party_type": {
+              "type": "string"
+            },
+            "balance": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "description": "Used with all_matching=true"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "remove_party_statement_exclusion",
+    "description": "Include a party in statements again.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/parties/statement/exclusions/:pid",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pid": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Party id"
+        }
+      },
+      "required": [
+        "pid"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_party_statement_schedules",
+    "description": "List automatic statement schedules.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/parties/statement/schedules",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_party_statement_schedule",
+    "description": "Create an automatic statement schedule.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/parties/statement/schedules",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "is_enabled": {
+          "type": "boolean"
+        },
+        "channel": {
+          "type": "string",
+          "enum": [
+            "whatsapp",
+            "telegram"
+          ]
+        },
+        "frequency": {
+          "type": "string",
+          "description": "once | daily | weekly | monthly"
+        },
+        "run_date": {
+          "type": "string",
+          "description": "YYYY-MM-DD for frequency=once"
+        },
+        "weekday": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6,
+          "description": "0=Sunday, for weekly"
+        },
+        "day_of_month": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 31,
+          "description": "For monthly"
+        },
+        "send_time": {
+          "type": "string",
+          "description": "HH:MM"
+        },
+        "period": {
+          "type": "string",
+          "description": "Statement period, e.g. this_month, last_month, last_n_days, custom"
+        },
+        "period_days": {
+          "type": "integer"
+        },
+        "from_date": {
+          "type": "string"
+        },
+        "to_date": {
+          "type": "string"
+        },
+        "party_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID"
+          }
+        },
+        "filters": {
+          "type": "object",
+          "properties": {
+            "search": {
+              "type": "string"
+            },
+            "category": {
+              "type": "string"
+            },
+            "party_type": {
+              "type": "string"
+            },
+            "balance": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "description": "Used with all_matching=true"
+        },
+        "include_zero_balance": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_party_statement_schedule",
+    "description": "Update a statement schedule (send the full schedule).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/parties/statement/schedules/:sid",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sid": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Schedule id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "is_enabled": {
+          "type": "boolean"
+        },
+        "channel": {
+          "type": "string",
+          "enum": [
+            "whatsapp",
+            "telegram"
+          ]
+        },
+        "frequency": {
+          "type": "string",
+          "description": "once | daily | weekly | monthly"
+        },
+        "run_date": {
+          "type": "string",
+          "description": "YYYY-MM-DD for frequency=once"
+        },
+        "weekday": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6,
+          "description": "0=Sunday, for weekly"
+        },
+        "day_of_month": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 31,
+          "description": "For monthly"
+        },
+        "send_time": {
+          "type": "string",
+          "description": "HH:MM"
+        },
+        "period": {
+          "type": "string",
+          "description": "Statement period, e.g. this_month, last_month, last_n_days, custom"
+        },
+        "period_days": {
+          "type": "integer"
+        },
+        "from_date": {
+          "type": "string"
+        },
+        "to_date": {
+          "type": "string"
+        },
+        "party_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID"
+          }
+        },
+        "filters": {
+          "type": "object",
+          "properties": {
+            "search": {
+              "type": "string"
+            },
+            "category": {
+              "type": "string"
+            },
+            "party_type": {
+              "type": "string"
+            },
+            "balance": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "description": "Used with all_matching=true"
+        },
+        "include_zero_balance": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sid"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "set_party_statement_schedule_enabled",
+    "description": "Pause or resume a statement schedule.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/parties/statement/schedules/:sid/enabled",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sid": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sid",
+        "enabled"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "run_party_statement_schedule_now",
+    "description": "Run a statement schedule immediately.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/parties/statement/schedules/:sid/run",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sid": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "sid"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_party_statement_schedule",
+    "description": "Delete a statement schedule.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/parties/statement/schedules/:sid",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sid": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "sid"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_party_telegram_link",
+    "description": "Get the Telegram link a party opens to receive invoices/statements, and whether they are linked.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/parties/:id/telegram",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "unlink_party_telegram",
+    "description": "Unlink a party's Telegram chat.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/parties/:id/telegram",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "import_parties_csv",
+    "description": "Import customers/vendors from a CSV file (pass the CSV text as csv_data).",
+    "spec": {
+      "kind": "upload",
+      "method": "POST",
+      "path": "/api/v1/parties/import/csv",
+      "field": "file",
+      "default_file_name": ""
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "default_party_type": {
+          "type": "string",
+          "enum": [
+            "customer",
+            "vendor"
+          ]
+        },
+        "vendor_hints": {
+          "type": "string"
+        },
+        "csv_data": {
+          "type": "string",
+          "description": "The file content as plain text (CSV). Use this OR file_base64."
+        },
+        "file_base64": {
+          "type": "string",
+          "description": "The file content, base64-encoded (Excel, ZIP, images, PDF). Use this OR csv_data."
+        },
+        "file_name": {
+          "type": "string",
+          "description": "File name including extension, e.g. 'parties.csv' or 'stock.xlsx'"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_loyalty_cards",
+    "description": "List loyalty card batches / cards.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/loyalty/cards",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "batch_id": {
+          "type": "string"
+        },
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "lookup_loyalty_card",
+    "description": "Find a loyalty card by its number (and the customer it is assigned to).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/loyalty/cards/lookup",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "number"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_next_available_loyalty_card",
+    "description": "Next unassigned loyalty card number.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/loyalty/cards/next-available",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "generate_loyalty_cards",
+    "description": "Generate a batch of loyalty card numbers.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/loyalty/cards/generate",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        }
+      },
+      "required": [
+        "count"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "assign_next_loyalty_card",
+    "description": "Assign the next free loyalty card to a customer.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/loyalty/cards/assign-next",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "party_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "assign_loyalty_card",
+    "description": "Assign a specific loyalty card to a customer.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/loyalty/cards/:id/assign",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Card id"
+        },
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id",
+        "party_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_loyalty_card",
+    "description": "Delete a loyalty card.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/loyalty/cards/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_loyalty_card_design",
+    "description": "Get the printable loyalty card design.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/loyalty/card-design",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_loyalty_card_design",
+    "description": "Update the printable loyalty card design (colours, texts, graphics). Only the fields you pass are changed; everything else keeps its current value.",
+    "spec": {
+      "kind": "merge",
+      "method": "PUT",
+      "get_path": "/api/v1/loyalty/card-design",
+      "put_path": "/api/v1/loyalty/card-design",
+      "secret_keys": []
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "theme": {
+          "type": "string"
+        },
+        "primary_color": {
+          "type": "string"
+        },
+        "accent_color": {
+          "type": "string"
+        },
+        "card_prefix": {
+          "type": "string"
+        },
+        "card_title": {
+          "type": "string"
+        },
+        "tagline": {
+          "type": "string"
+        },
+        "footer_text": {
+          "type": "string"
+        },
+        "back_terms": {
+          "type": "string"
+        },
+        "show_logo": {
+          "type": "boolean"
+        },
+        "show_chip": {
+          "type": "boolean"
+        },
+        "include_back": {
+          "type": "boolean"
+        },
+        "font_family": {
+          "type": "string"
+        },
+        "number_font": {
+          "type": "string"
+        },
+        "decor": {
+          "type": "string"
+        },
+        "front_graphic": {
+          "type": "string"
+        },
+        "back_graphic": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+]

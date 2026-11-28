@@ -1,0 +1,79 @@
+[
+  {
+    "name": "search",
+    "title": "Search TruERP",
+    "description": "Search the business's invoices, purchase bills, customers/vendors (parties) and products by name, number, phone or GSTIN. Returns {\"results\":[{id,title,url,text}]}; pass an id to fetch for the full record.",
+    "spec": {
+      "kind": "native"
+    },
+    "annotations": {
+      "title": "Search TruERP",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What to look for, e.g. 'Ramesh Traders', 'INV-0042', '9876543210', 'basmati rice'"
+        },
+        "types": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "invoice",
+              "bill",
+              "party",
+              "product"
+            ]
+          },
+          "description": "Limit to these record types (default: all)"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 25,
+          "description": "Results per type (default 5)"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "fetch",
+    "title": "Fetch TruERP record",
+    "description": "Fetch the full record for an id returned by search (e.g. 'invoice:<uuid>', 'party:<uuid>', 'product:<uuid>', 'bill:<uuid>'). Returns {id,title,text,url,metadata} where text is the record as JSON.",
+    "spec": {
+      "kind": "native"
+    },
+    "annotations": {
+      "title": "Fetch TruERP record",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "description": "Id from search, e.g. 'invoice:6f1c…'"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

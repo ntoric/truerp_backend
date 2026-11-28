@@ -1,8 +1,10 @@
 package routes
 
 import (
+	"log"
 	"time"
 	"truerp/controllers"
+	"truerp/mcp"
 	"truerp/middleware"
 
 	"github.com/gin-gonic/gin"
@@ -11,6 +13,12 @@ import (
 func SetupRoutes(r *gin.Engine) {
 	// Health check
 	r.GET("/health", controllers.HealthCheck)
+
+	// Built-in MCP server (/mcp, /sse, /messages): REST API tools for agent
+	// platforms and AI connectors, dispatched in-process through r.
+	if _, err := mcp.Register(r, mcp.Options{Config: mcp.ConfigFromEnv(), Issuer: controllers.OAuthIssuerURL}); err != nil {
+		log.Printf("MCP server not started: %v", err)
+	}
 
 	// Auth routes
 	auth := r.Group("/api/v1/auth")

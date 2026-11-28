@@ -1,0 +1,2366 @@
+[
+  {
+    "name": "list_invoices",
+    "description": "List sales invoices with status/party/search/date filters and sorting.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/invoices",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "description": "draft|sent|paid|overdue|cancelled"
+        },
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        },
+        "from": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        },
+        "sort": {
+          "type": "string",
+          "description": "date|number|amount"
+        },
+        "order": {
+          "type": "string",
+          "description": "asc|desc"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_invoice",
+    "description": "Get an invoice with items, party, and payment info.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/invoices/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_invoice_stats",
+    "description": "Invoice stats for a period (count, totals, paid vs due).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/invoices/stats",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "description": "Start date filter (YYYY-MM-DD)"
+        },
+        "to": {
+          "type": "string",
+          "description": "End date filter (YYYY-MM-DD)"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_next_invoice_number",
+    "description": "Preview the next invoice number.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/invoices/next-number",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_invoice",
+    "description": "Create a sales invoice. Computes totals/tax server-side; records payment and stock movements per payload.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/invoices",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Customer party ID"
+        },
+        "invoice_number": {
+          "type": "string",
+          "description": "Auto-generated when omitted"
+        },
+        "invoice_type": {
+          "type": "string",
+          "description": "tax_invoice|bill_of_supply|export"
+        },
+        "date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "due_date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "payment_terms": {
+          "type": "integer",
+          "description": "Credit days"
+        },
+        "status": {
+          "type": "string",
+          "description": "draft|sent|paid"
+        },
+        "payment_mode": {
+          "type": "string",
+          "description": "Payment mode: cash, upi, bank_transfer, cheque, card, credit, initial_investment"
+        },
+        "amount_paid": {
+          "type": "number"
+        },
+        "received_amount": {
+          "type": "number",
+          "description": "Alias for amount_paid"
+        },
+        "payment_splits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "description": "cash, upi, bank_transfer, cheque, card"
+              },
+              "amount": {
+                "type": "number"
+              },
+              "bank_account_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "UUID"
+              }
+            },
+            "required": [
+              "mode",
+              "amount"
+            ],
+            "additionalProperties": true
+          },
+          "description": "Tender split — list of {mode, amount, bank_account_id?}"
+        },
+        "bank_account_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "is_inter_state": {
+          "type": "boolean",
+          "description": "IGST instead of CGST+SGST"
+        },
+        "invoice_discount": {
+          "type": "number"
+        },
+        "additional_charges": {
+          "type": "number"
+        },
+        "additional_charge_items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "label",
+              "amount"
+            ],
+            "additionalProperties": true
+          },
+          "description": "Labelled additional charges, e.g. [{label:'Freight',amount:50}]"
+        },
+        "loyalty_points_redeemed": {
+          "type": "integer",
+          "description": "Points to redeem (points-mode loyalty)"
+        },
+        "loyalty_cash_redeemed": {
+          "type": "number",
+          "description": "₹ cashback to redeem (cash-mode loyalty)"
+        },
+        "eway_bill_required": {
+          "type": "boolean"
+        },
+        "is_pos": {
+          "type": "boolean"
+        },
+        "pos_session_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "terms": {
+          "type": "string"
+        },
+        "pdf_template": {
+          "type": "string",
+          "description": "classic|modern|minimal"
+        },
+        "custom_fields": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "client_sale_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Idempotency key — retries return the existing invoice"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "product_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "UUID"
+              },
+              "description": {
+                "type": "string",
+                "description": "Line description / item name"
+              },
+              "quantity": {
+                "type": "number",
+                "default": 1
+              },
+              "unit": {
+                "type": "string"
+              },
+              "unit_price": {
+                "type": "number",
+                "default": 0
+              },
+              "discount": {
+                "type": "number",
+                "description": "Line discount amount"
+              },
+              "tax_rate": {
+                "type": "number",
+                "description": "Tax % applied to the line"
+              },
+              "hsn_code": {
+                "type": "string"
+              },
+              "sac_code": {
+                "type": "string"
+              },
+              "batch_no": {
+                "type": "string"
+              },
+              "exp_date": {
+                "type": "string",
+                "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+              }
+            },
+            "required": [
+              "description"
+            ],
+            "additionalProperties": true
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "party_id",
+        "date",
+        "items"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_invoice",
+    "description": "Update an invoice (typically drafts or editable fields).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/invoices/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "invoice_number": {
+          "type": "string"
+        },
+        "invoice_type": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "due_date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "payment_terms": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string"
+        },
+        "payment_mode": {
+          "type": "string",
+          "description": "Payment mode: cash, upi, bank_transfer, cheque, card, credit, initial_investment"
+        },
+        "amount_paid": {
+          "type": "number"
+        },
+        "payment_splits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "description": "cash, upi, bank_transfer, cheque, card"
+              },
+              "amount": {
+                "type": "number"
+              },
+              "bank_account_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "UUID"
+              }
+            },
+            "required": [
+              "mode",
+              "amount"
+            ],
+            "additionalProperties": true
+          },
+          "description": "Tender split — list of {mode, amount, bank_account_id?}"
+        },
+        "bank_account_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "is_inter_state": {
+          "type": "boolean"
+        },
+        "invoice_discount": {
+          "type": "number"
+        },
+        "additional_charges": {
+          "type": "number"
+        },
+        "additional_charge_items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "label",
+              "amount"
+            ],
+            "additionalProperties": true
+          },
+          "description": "Labelled additional charges, e.g. [{label:'Freight',amount:50}]"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "terms": {
+          "type": "string"
+        },
+        "pdf_template": {
+          "type": "string"
+        },
+        "custom_fields": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "product_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "UUID"
+              },
+              "description": {
+                "type": "string",
+                "description": "Line description / item name"
+              },
+              "quantity": {
+                "type": "number",
+                "default": 1
+              },
+              "unit": {
+                "type": "string"
+              },
+              "unit_price": {
+                "type": "number",
+                "default": 0
+              },
+              "discount": {
+                "type": "number",
+                "description": "Line discount amount"
+              },
+              "tax_rate": {
+                "type": "number",
+                "description": "Tax % applied to the line"
+              },
+              "hsn_code": {
+                "type": "string"
+              },
+              "sac_code": {
+                "type": "string"
+              },
+              "batch_no": {
+                "type": "string"
+              },
+              "exp_date": {
+                "type": "string",
+                "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+              }
+            },
+            "required": [
+              "description"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_invoice",
+    "description": "Delete an invoice (soft delete).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/invoices/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_invoice_status",
+    "description": "Change an invoice's lifecycle status.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PATCH",
+      "path": "/api/v1/invoices/:id/status",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "status": {
+          "type": "string",
+          "description": "draft|sent|paid|overdue|cancelled"
+        },
+        "note": {
+          "type": "string"
+        },
+        "amount_paid": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "status"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_invoice_status_history",
+    "description": "Get the audit trail of status changes for an invoice.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/invoices/:id/status-history",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_invoice_attachments",
+    "description": "List files attached to an invoice.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/invoices/:id/attachments",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_invoice_pdf",
+    "description": "Download an invoice PDF (base64 blob).",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/invoices/:id/pdf",
+      "file_name": "invoice.pdf"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_quotations",
+    "description": "List quotations/estimates.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/quotations",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "status": {
+          "type": "string"
+        },
+        "search": {
+          "type": "string",
+          "description": "Free-text search"
+        },
+        "from": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "to": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_quotation",
+    "description": "Get a quotation with items.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/quotations/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_next_quotation_number",
+    "description": "Preview the next quotation number.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/quotations/next-number",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_quotation",
+    "description": "Create a quotation/estimate for a customer.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/quotations",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "quotation_number": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "valid_until": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "payment_terms": {
+          "type": "integer"
+        },
+        "is_inter_state": {
+          "type": "boolean"
+        },
+        "place_of_supply": {
+          "type": "string"
+        },
+        "reverse_charge": {
+          "type": "boolean"
+        },
+        "quotation_discount": {
+          "type": "number"
+        },
+        "additional_charges": {
+          "type": "number"
+        },
+        "additional_charge_items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "label",
+              "amount"
+            ],
+            "additionalProperties": true
+          },
+          "description": "Labelled additional charges, e.g. [{label:'Freight',amount:50}]"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "terms": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "product_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "UUID"
+              },
+              "description": {
+                "type": "string",
+                "description": "Line description / item name"
+              },
+              "quantity": {
+                "type": "number",
+                "default": 1
+              },
+              "unit": {
+                "type": "string"
+              },
+              "unit_price": {
+                "type": "number",
+                "default": 0
+              },
+              "discount": {
+                "type": "number",
+                "description": "Line discount amount"
+              },
+              "tax_rate": {
+                "type": "number",
+                "description": "Tax % applied to the line"
+              },
+              "hsn_code": {
+                "type": "string"
+              },
+              "sac_code": {
+                "type": "string"
+              },
+              "batch_no": {
+                "type": "string"
+              },
+              "exp_date": {
+                "type": "string",
+                "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+              }
+            },
+            "required": [
+              "description"
+            ],
+            "additionalProperties": true
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "party_id",
+        "date",
+        "items"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_quotation",
+    "description": "Update a quotation.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/quotations/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "quotation_number": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "valid_until": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "payment_terms": {
+          "type": "integer"
+        },
+        "is_inter_state": {
+          "type": "boolean"
+        },
+        "place_of_supply": {
+          "type": "string"
+        },
+        "reverse_charge": {
+          "type": "boolean"
+        },
+        "quotation_discount": {
+          "type": "number"
+        },
+        "additional_charges": {
+          "type": "number"
+        },
+        "additional_charge_items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "label",
+              "amount"
+            ],
+            "additionalProperties": true
+          },
+          "description": "Labelled additional charges, e.g. [{label:'Freight',amount:50}]"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "terms": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "product_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "UUID"
+              },
+              "description": {
+                "type": "string",
+                "description": "Line description / item name"
+              },
+              "quantity": {
+                "type": "number",
+                "default": 1
+              },
+              "unit": {
+                "type": "string"
+              },
+              "unit_price": {
+                "type": "number",
+                "default": 0
+              },
+              "discount": {
+                "type": "number",
+                "description": "Line discount amount"
+              },
+              "tax_rate": {
+                "type": "number",
+                "description": "Tax % applied to the line"
+              },
+              "hsn_code": {
+                "type": "string"
+              },
+              "sac_code": {
+                "type": "string"
+              },
+              "batch_no": {
+                "type": "string"
+              },
+              "exp_date": {
+                "type": "string",
+                "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+              }
+            },
+            "required": [
+              "description"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_quotation",
+    "description": "Delete a quotation.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/quotations/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "approve_quotation",
+    "description": "Approve a quotation internally.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/quotations/:id/approve",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "accept_quotation",
+    "description": "Mark a quotation as accepted by the customer.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/quotations/:id/accept",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "reject_quotation",
+    "description": "Mark a quotation as rejected.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/quotations/:id/reject",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "convert_quotation_to_invoice",
+    "description": "Convert an approved/accepted quotation into a sales invoice.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/quotations/:id/convert",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_quotation_versions",
+    "description": "List version history of a quotation.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/quotations/:id/versions",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "send_quotation",
+    "description": "Send a quotation to the customer (marks it sent; delivery channel per server config).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/quotations/:id/send",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_quotation_pdf",
+    "description": "Download a quotation PDF (base64 blob).",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/quotations/:id/pdf",
+      "file_name": "quotation.pdf"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_sales_returns",
+    "description": "List sales returns (customer returns).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/sales-returns",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "status": {
+          "type": "string"
+        },
+        "from_date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "to_date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_sales_return",
+    "description": "Create a sales return against an invoice.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/sales-returns",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "invoice_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "settle_invoice_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Apply credit refund to a different invoice (exchange flow)"
+        },
+        "date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "reason": {
+          "type": "string"
+        },
+        "refund_mode": {
+          "type": "string",
+          "description": "cash|original_payment|credit_note"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "deduction_items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "label",
+              "amount"
+            ],
+            "additionalProperties": true
+          },
+          "description": "Amounts withheld from refund, e.g. restocking fee"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "invoice_item_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "UUID"
+              },
+              "product_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "UUID"
+              },
+              "description": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "unit_price": {
+                "type": "number"
+              },
+              "tax_rate": {
+                "type": "number"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "quantity",
+              "unit_price"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "party_id",
+        "date",
+        "items"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_sales_return",
+    "description": "Get a sales return with items.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/sales-returns/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_sales_return",
+    "description": "Update a draft sales return.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/sales-returns/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "reason": {
+          "type": "string"
+        },
+        "refund_mode": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "deduction_items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "label",
+              "amount"
+            ],
+            "additionalProperties": true
+          },
+          "description": "Labelled additional charges, e.g. [{label:'Freight',amount:50}]"
+        },
+        "settle_invoice_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "process_sales_return",
+    "description": "Process a draft sales return — restocks items and issues refund/credit note per refund_mode.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/sales-returns/:id/process",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_sales_return",
+    "description": "Delete a sales return.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/sales-returns/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_delivery_challans",
+    "description": "List delivery challans.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/delivery-challans",
+      "param_style": "auto",
+      "paginated": true
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "status": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "to": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page number (default 1)"
+        },
+        "per_page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Items per page (default 25). Responses include the total count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_delivery_challan",
+    "description": "Get a delivery challan with items.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/delivery-challans/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_next_challan_number",
+    "description": "Preview the next delivery challan number.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/delivery-challans/next-number",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_delivery_challan",
+    "description": "Create a delivery challan (goods dispatch note, optionally linked to an invoice).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/delivery-challans",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "challan_number": {
+          "type": "string",
+          "description": "Auto-generated when omitted"
+        },
+        "invoice_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "due_date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "status": {
+          "type": "string",
+          "description": "draft|delivered|cancelled"
+        },
+        "vehicle_number": {
+          "type": "string"
+        },
+        "transport_mode": {
+          "type": "string",
+          "description": "road|rail|air|sea"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "terms": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "description": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "number"
+              },
+              "unit": {
+                "type": "string"
+              },
+              "unit_price": {
+                "type": "number"
+              },
+              "batch_no": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "description",
+              "quantity"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "party_id",
+        "date",
+        "items"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_delivery_challan",
+    "description": "Update a delivery challan.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/delivery-challans/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "status": {
+          "type": "string"
+        },
+        "due_date": {
+          "type": "string",
+          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+        },
+        "vehicle_number": {
+          "type": "string"
+        },
+        "transport_mode": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "terms": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_delivery_challan",
+    "description": "Delete a delivery challan.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/delivery-challans/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_saved_invoice_template",
+    "description": "Save a reusable invoice template.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/invoice-templates",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "payload": {
+          "type": "string",
+          "description": "JSON string of the invoice fields to prefill (party, items, notes…)"
+        },
+        "is_default": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "payload"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_saved_invoice_template",
+    "description": "Update a saved invoice template.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "PUT",
+      "path": "/api/v1/invoice-templates/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "payload": {
+          "type": "string",
+          "description": "JSON string of the invoice fields to prefill (party, items, notes…)"
+        },
+        "is_default": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "payload"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_saved_invoice_template",
+    "description": "Delete a saved invoice template.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/invoice-templates/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "send_invoice_whatsapp",
+    "description": "Send an invoice to the customer on WhatsApp (uses the configured WhatsApp invoice template).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/invoices/:id/whatsapp",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "phone": {
+          "type": "string",
+          "description": "Override the party's phone (with country code)"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "send_invoice_telegram",
+    "description": "Send an invoice on Telegram (to the party's linked chat, or a given chat id).",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/invoices/:id/telegram",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "chat_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "check_invoice_stock",
+    "description": "Check whether enough stock exists for invoice lines before billing.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/invoices/check-stock",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "invoice_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "When editing an invoice, its id (its own quantities are not counted twice)"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "product_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "UUID"
+              },
+              "quantity": {
+                "type": "number"
+              },
+              "batch_no": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "product_id",
+              "quantity"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "download_invoices_pdf_zip",
+    "description": "Download several invoices as PDFs in one ZIP.",
+    "spec": {
+      "kind": "download",
+      "method": "POST",
+      "path": "/api/v1/invoices/download-pdf",
+      "file_name": "invoices.zip"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "upload_invoice_attachment",
+    "description": "Attach a file (PDF/image) to an invoice (file_base64 + file_name).",
+    "spec": {
+      "kind": "upload",
+      "method": "POST",
+      "path": "/api/v1/invoices/:id/attachments",
+      "field": "file",
+      "default_file_name": "attachment.pdf"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "csv_data": {
+          "type": "string",
+          "description": "The file content as plain text (CSV). Use this OR file_base64."
+        },
+        "file_base64": {
+          "type": "string",
+          "description": "The file content, base64-encoded (Excel, ZIP, images, PDF). Use this OR csv_data."
+        },
+        "file_name": {
+          "type": "string",
+          "description": "File name including extension, e.g. 'parties.csv' or 'stock.xlsx'"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_invoice_attachment",
+    "description": "Remove an attachment from an invoice.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "DELETE",
+      "path": "/api/v1/invoices/:id/attachments/:attachmentId",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        },
+        "attachmentId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "UUID"
+        }
+      },
+      "required": [
+        "id",
+        "attachmentId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "import_invoices_csv",
+    "description": "Import sales invoices from a CSV file (pass the CSV text as csv_data).",
+    "spec": {
+      "kind": "upload",
+      "method": "POST",
+      "path": "/api/v1/invoices/import/csv",
+      "field": "file",
+      "default_file_name": ""
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "default_status": {
+          "type": "string",
+          "description": "Status for rows without one, e.g. paid"
+        },
+        "default_unit": {
+          "type": "string"
+        },
+        "default_tax_rate": {
+          "type": "number"
+        },
+        "csv_data": {
+          "type": "string",
+          "description": "The file content as plain text (CSV). Use this OR file_base64."
+        },
+        "file_base64": {
+          "type": "string",
+          "description": "The file content, base64-encoded (Excel, ZIP, images, PDF). Use this OR csv_data."
+        },
+        "file_name": {
+          "type": "string",
+          "description": "File name including extension, e.g. 'parties.csv' or 'stock.xlsx'"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+]

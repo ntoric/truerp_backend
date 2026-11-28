@@ -94,8 +94,10 @@ func main() {
 	config := cors.DefaultConfig()
 	// Desktop Tauri WebView (local UI) and any web clients call this cloud API cross-origin.
 	config.AllowOrigins = []string{"*"}
-	config.AllowHeaders = []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Store-ID", "Idempotency-Key"}
-	config.ExposeHeaders = []string{"X-Active-Store-ID", "Content-Disposition"}
+	config.AllowHeaders = []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Store-ID", "Idempotency-Key",
+		// MCP (/mcp, /sse, /messages)
+		"X-Chat-Identity", "Mcp-Session-Id", "Mcp-Protocol-Version", "Last-Event-ID", "Cache-Control"}
+	config.ExposeHeaders = []string{"X-Active-Store-ID", "Content-Disposition", "Mcp-Session-Id", "Mcp-Protocol-Version", "WWW-Authenticate"}
 	r.Use(cors.New(config))
 
 	storageConfig := services.GetStorageConfig()
