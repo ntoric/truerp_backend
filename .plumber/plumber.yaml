@@ -1,0 +1,48 @@
+name: truerp-backend-staging-image
+
+on:
+  push: { branches: [staging] }
+  manual: true
+
+cancel_previous: true
+
+env:
+  IMAGE: docker.io/ntoric/truerp-api
+
+jobs:
+  test:
+    name: Go tests
+    image: golang:1.26-bookworm
+    timeout: 20m
+    steps:
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -count=1 ./...
+
+  build-and-push:
+    name: Build & push image
+    needs: test
+    timeout: 45m
+    env:
+      DOCKERHUB_USERNAME: ntoric
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+    steps:
+      - name: Log in to Docker Hub
+        run: printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
+
+      - name: Build and push
+        retry: 1
+        run: |
+          SHORT_SHA=$(printf '%s' "$GOOSE_COMMIT" | cut -c1-7)
+          docker build . \
+            --tag "$IMAGE:staging" \
+            --tag "$IMAGE:sha-$SHORT_SHA" \
+            --label "org.opencontainers.image.source=https://github.com/ntoric/truerp_backend" \
+            --label "org.opencontainers.image.revision=$GOOSE_COMMIT"
+          docker push "$IMAGE:staging"
+          docker push "$IMAGE:sha-$SHORT_SHA"
+
+      - name: Log out
+        if: always()
+        run: docker logout docker.io || true
