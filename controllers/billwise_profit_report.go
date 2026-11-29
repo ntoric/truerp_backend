@@ -156,55 +156,10 @@ func loadBillwiseProfitReport(userID uuid.UUID, period, anchorDate, startDate, e
 	}
 	returns := loadBillwiseReturns(userID, invoiceIDs)
 
-	var products []models.Product
-	utils.DB.Where("user_id = ?", userID).Select("id", "purchase_price").Find(&products)
-	costByProduct := make(map[uuid.UUID]float64, len(products))
-	for _, p := range products {
-		costByProduct[p.ID] = p.PurchasePrice
-	}
+	costByProduct := loadProductCosts(userID)
 
 	for _, inv := range invoices {
-		bill := models.BillwiseProfitBill{
-			InvoiceID:     inv.ID,
-			InvoiceNumber: inv.InvoiceNumber,
-			Date:          inv.Date.Format("2006-01-02"),
-			PartyID:       inv.PartyID,
-			PartyName:     inv.Party.Name,
-			Status:        inv.Status,
-			InvoiceTotal:  inv.TotalAmount,
-			Discount:      inv.InvoiceDiscount + inv.LoyaltyDiscount,
-			Items:         []models.BillwiseProfitItem{},
-		}
-
-		for _, item := range inv.Items {
-			costPrice := float64(0)
-			if item.ProductID != nil {
-				costPrice = costByProduct[*item.ProductID]
-			}
-			sale := item.Quantity * item.UnitPrice * (1.0 - item.Discount/100.0)
-			cost := item.Quantity * costPrice
-			bill.Items = append(bill.Items, models.BillwiseProfitItem{
-				Description: item.Description,
-				Quantity:    item.Quantity,
-				UnitPrice:   item.UnitPrice,
-				DiscountPct: item.Discount,
-				CostPrice:   costPrice,
-				SaleAmount:  sale,
-				CostAmount:  cost,
-				Profit:      sale - cost,
-			})
-			bill.SaleAmount += sale
-			bill.CostAmount += cost
-		}
-
-		ret := returns[inv.ID]
-		bill.ReturnsAmount = ret.SaleValue
-		netSale := bill.SaleAmount - bill.Discount - bill.ReturnsAmount
-		bill.Profit = netSale - (bill.CostAmount - ret.Cost)
-		if netSale > 0 {
-			bill.MarginPct = bill.Profit / netSale * 100
-		}
-
+		bill := buildBillwiseBill(inv, costByProduct, returns[inv.ID])
 		report.Bills = append(report.Bills, bill)
 		report.SaleAmount += bill.SaleAmount
 		report.Discount += bill.Discount
@@ -220,6 +175,69 @@ func loadBillwiseProfitReport(userID uuid.UUID, period, anchorDate, startDate, e
 
 	sortBillwiseBills(report.Bills, sortKey)
 	return report, nil
+}
+
+// buildBillwiseBill computes one invoice's per-line and bill-level profit.
+// Line profit is before the invoice-level discount and returns; the bill's
+// Profit is net of both.
+func buildBillwiseBill(inv models.Invoice, costByProduct map[uuid.UUID]float64, ret billwiseReturns) models.BillwiseProfitBill {
+	bill := models.BillwiseProfitBill{
+		InvoiceID:     inv.ID,
+		InvoiceNumber: inv.InvoiceNumber,
+		Date:          inv.Date.Format("2006-01-02"),
+		PartyID:       inv.PartyID,
+		PartyName:     inv.Party.Name,
+		Status:        inv.Status,
+		InvoiceTotal:  inv.TotalAmount,
+		Discount:      inv.InvoiceDiscount + inv.LoyaltyDiscount,
+		Items:         []models.BillwiseProfitItem{},
+	}
+
+	for _, item := range inv.Items {
+		costPrice := float64(0)
+		if item.ProductID != nil {
+			costPrice = costByProduct[*item.ProductID]
+		}
+		sale := item.Quantity * item.UnitPrice * (1.0 - item.Discount/100.0)
+		cost := item.Quantity * costPrice
+		lineMargin := float64(0)
+		if sale > 0 {
+			lineMargin = (sale - cost) / sale * 100
+		}
+		bill.Items = append(bill.Items, models.BillwiseProfitItem{
+			ProductID:   item.ProductID,
+			Description: item.Description,
+			Quantity:    item.Quantity,
+			UnitPrice:   item.UnitPrice,
+			DiscountPct: item.Discount,
+			CostPrice:   costPrice,
+			SaleAmount:  sale,
+			CostAmount:  cost,
+			Profit:      sale - cost,
+			MarginPct:   lineMargin,
+		})
+		bill.SaleAmount += sale
+		bill.CostAmount += cost
+	}
+
+	bill.ReturnsAmount = ret.SaleValue
+	netSale := bill.SaleAmount - bill.Discount - bill.ReturnsAmount
+	bill.Profit = netSale - (bill.CostAmount - ret.Cost)
+	if netSale > 0 {
+		bill.MarginPct = bill.Profit / netSale * 100
+	}
+	return bill
+}
+
+// loadProductCosts maps the user's product IDs to their current purchase price.
+func loadProductCosts(userID uuid.UUID) map[uuid.UUID]float64 {
+	var products []models.Product
+	utils.DB.Where("user_id = ?", userID).Select("id", "purchase_price").Find(&products)
+	costByProduct := make(map[uuid.UUID]float64, len(products))
+	for _, p := range products {
+		costByProduct[p.ID] = p.PurchasePrice
+	}
+	return costByProduct
 }
 
 type billwiseProfitParams struct {

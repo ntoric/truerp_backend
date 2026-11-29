@@ -27,12 +27,9 @@ func GetStaffAdvancePayments(c *gin.Context) {
 		query = query.Where("status = ?", status)
 	}
 
-	if from := c.Query("from"); from != "" {
-		query = query.Where("advance_date >= ?", from)
-	}
-
-	if to := c.Query("to"); to != "" {
-		query = query.Where("advance_date <= ?", to)
+	query, ok := calendarRange(c, query, "advance_date", "from", "to")
+	if !ok {
+		return
 	}
 
 	if search := c.Query("search"); search != "" {

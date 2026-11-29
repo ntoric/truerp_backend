@@ -106,7 +106,7 @@ func fillPath(route string, args map[string]any) (string, map[string]any, error)
 		key := m[1:]
 		argKey := key
 		if _, ok := rest[argKey]; !ok {
-			argKey = strings.ReplaceAll(key, "-", "_")
+			argKey = snakeParam(key)
 		}
 		v := rest[argKey]
 		delete(rest, argKey)
@@ -128,9 +128,29 @@ func fillPath(route string, args map[string]any) (string, map[string]any, error)
 func pathKeys(route string) map[string]bool {
 	keys := map[string]bool{}
 	for _, m := range pathParamRe.FindAllStringSubmatch(route, -1) {
-		keys[strings.ReplaceAll(m[1], "-", "_")] = true
+		keys[snakeParam(m[1])] = true
 	}
 	return keys
+}
+
+// snakeParam maps a route param to its argument name: "cycleId" and
+// "cycle-id" both become "cycle_id".
+func snakeParam(key string) string {
+	var b strings.Builder
+	for i, r := range key {
+		switch {
+		case r == '-':
+			b.WriteByte('_')
+		case r >= 'A' && r <= 'Z':
+			if i > 0 {
+				b.WriteByte('_')
+			}
+			b.WriteRune(r + ('a' - 'A'))
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 // call runs a validated tool call.
@@ -183,6 +203,7 @@ func (s *Server) runEndpoint(ctx context.Context, t *Tool, tc *toolContext, args
 }
 
 func (s *Server) runDownload(ctx context.Context, t *Tool, tc *toolContext, args map[string]any) *toolResult {
+	delivery := takeDelivery(args)
 	filled, params, err := fillPath(t.Spec.Path, args)
 	if err != nil {
 		return errorResult(err)
@@ -206,7 +227,7 @@ func (s *Server) runDownload(ctx context.Context, t *Tool, tc *toolContext, args
 	if name == "" {
 		name = "document.pdf"
 	}
-	return fileResult(filled, name, f, fmt.Sprintf("Downloaded %s (%s, %d KB), attached as an embedded file.", name, f.mimeType, kb(f.bytes)))
+	return s.deliver(tc.api, delivery, filled, name, f, fmt.Sprintf("Downloaded %s (%s, %d KB), attached as an embedded file.", name, f.mimeType, kb(f.bytes)))
 }
 
 func kb(n int) int {
@@ -326,14 +347,19 @@ func (s *Server) runMerge(ctx context.Context, t *Tool, tc *toolContext, args ma
 	if base == nil {
 		base = map[string]any{}
 	}
-	for _, k := range []string{"settings", "design", "data", "config", "integration"} {
-		if inner, ok := base[k].(map[string]any); ok {
-			base = inner
-			break
+	if !t.Spec.NoUnwrap {
+		for _, k := range []string{"settings", "design", "data", "config", "integration"} {
+			if inner, ok := base[k].(map[string]any); ok {
+				base = inner
+				break
+			}
 		}
 	}
 	secret := map[string]bool{}
 	for _, k := range t.Spec.SecretKeys {
+		secret[k] = true
+	}
+	for _, k := range t.Spec.FreshKeys {
 		secret[k] = true
 	}
 	skip := pathKeys(t.Spec.PutPath)
@@ -346,6 +372,11 @@ func (s *Server) runMerge(ctx context.Context, t *Tool, tc *toolContext, args ma
 		if v, ok := rest[key]; ok && v != nil {
 			payload[key] = v
 		} else if !secret[key] && base[key] != nil {
+			payload[key] = base[key]
+		}
+	}
+	for _, key := range t.Spec.PreserveKeys {
+		if base[key] != nil {
 			payload[key] = base[key]
 		}
 	}

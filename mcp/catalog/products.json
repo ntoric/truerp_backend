@@ -913,7 +913,7 @@
   },
   {
     "name": "create_category",
-    "description": "Create a product category.",
+    "description": "Create one product category. Call list_categories first: this tool does not check for an existing category with the same name. To create several, or to be safe on retry, use create_categories.",
     "spec": {
       "kind": "endpoint",
       "method": "POST",
@@ -931,22 +931,88 @@
       "type": "object",
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "description": "Category name, e.g. \"Beverages\""
         },
         "description": {
-          "type": "string"
+          "type": "string",
+          "description": "Optional description"
         },
         "parent_id": {
           "type": "string",
           "format": "uuid",
-          "description": "Parent category for nesting"
+          "description": "Parent category ID (from list_categories) to nest this one under"
         },
         "is_active": {
-          "type": "boolean"
+          "type": "boolean",
+          "default": true,
+          "description": "Active categories show up when adding products (default true)"
         }
       },
       "required": [
         "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_categories",
+    "title": "Create product categories",
+    "description": "Create one or more product categories (up to 50) in a single call. Safe to retry: a name that already exists under the same parent (case-insensitive) is returned as \"existing\" with its ID instead of being duplicated. Nest a category with parent_id, or with parent_name — which may name a category created earlier in the same call. Returns created/existing/failed counts and one result per category with its ID.",
+    "spec": {
+      "kind": "native"
+    },
+    "annotations": {
+      "title": "Create product categories",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "categories": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "description": "Categories to create, in any order",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Category name, e.g. \"Mobiles\""
+              },
+              "description": {
+                "type": "string",
+                "description": "Optional description"
+              },
+              "parent_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Parent category ID (from list_categories)"
+              },
+              "parent_name": {
+                "type": "string",
+                "description": "Parent category name, existing or created in this call. Ignored when parent_id is set."
+              },
+              "is_active": {
+                "type": "boolean",
+                "description": "Default true"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "categories"
       ],
       "additionalProperties": false
     }

@@ -389,12 +389,9 @@ func GetPayrolls(c *gin.Context) {
 		query = query.Where("staff_id = ?", staffID)
 	}
 
-	if startDate := c.Query("start_date"); startDate != "" {
-		query = query.Where("payment_date >= ?", startDate)
-	}
-
-	if endDate := c.Query("end_date"); endDate != "" {
-		query = query.Where("payment_date <= ?", endDate)
+	query, ok := calendarRange(c, query, "payment_date", "start_date", "end_date")
+	if !ok {
+		return
 	}
 
 	if err := query.Order("payment_date DESC, created_at DESC").Find(&payrolls).Error; err != nil {
@@ -528,12 +525,13 @@ func CalculatePayroll(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "staff_id is required"})
 		return
 	}
-	startDate, err := time.Parse("2006-01-02", c.Query("start_date"))
+	// Calendar days; RFC 3339 is accepted too (its date part is used).
+	startDate, err := parseAttendanceDate(c.Query("start_date"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "valid start_date is required"})
 		return
 	}
-	endDate, err := time.Parse("2006-01-02", c.Query("end_date"))
+	endDate, err := parseAttendanceDate(c.Query("end_date"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "valid end_date is required"})
 		return

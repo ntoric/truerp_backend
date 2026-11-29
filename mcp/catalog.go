@@ -45,6 +45,15 @@ type Spec struct {
 	GetPath    string   `json:"get_path,omitempty"`
 	PutPath    string   `json:"put_path,omitempty"`
 	SecretKeys []string `json:"secret_keys,omitempty"`
+	// merge: keys sent only when the caller passes them — never carried over
+	// from the current record (e.g. a status whose PUT triggers an action).
+	FreshKeys []string `json:"fresh_keys,omitempty"`
+	// merge: keys carried over from the current record although the tool
+	// does not expose them, so the PUT does not reset them.
+	PreserveKeys []string `json:"preserve_keys,omitempty"`
+	// merge: GET the record as-is; don't look inside wrapper keys such as
+	// "settings" or "data" (records, unlike settings, aren't wrapped).
+	NoUnwrap bool `json:"no_unwrap,omitempty"`
 }
 
 // Tool is one catalog entry: its MCP definition plus its spec.
@@ -135,6 +144,11 @@ func LoadCatalog() (*Catalog, error) {
 			t.Toolset = ts.Name
 			if err := json.Unmarshal(t.InputSchema, &t.schema); err != nil {
 				return nil, fmt.Errorf("catalog tool %s: input schema: %w", t.Name, err)
+			}
+			if isFileTool(t) {
+				if err := addDeliveryArg(t); err != nil {
+					return nil, fmt.Errorf("catalog tool %s: %w", t.Name, err)
+				}
 			}
 			c.byName[t.Name] = t
 			c.Tools = append(c.Tools, t)

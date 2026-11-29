@@ -103,7 +103,7 @@ func CreateCategory(c *gin.Context) {
 		Name        string     `json:"name" binding:"required"`
 		Description string     `json:"description"`
 		ParentID    *uuid.UUID `json:"parent_id"`
-		IsActive    bool       `json:"is_active"`
+		IsActive    *bool      `json:"is_active"` // omitted = active
 	}
 
 	if err := c.ShouldBindJSON(&input); err != nil {
@@ -120,13 +120,22 @@ func CreateCategory(c *gin.Context) {
 		Name:        input.Name,
 		Description: input.Description,
 		ParentID:    input.ParentID,
-		IsActive:    input.IsActive,
+		IsActive:    input.IsActive == nil || *input.IsActive,
 	}
 
 	if err := utils.DB.Create(&category).Error; err != nil {
 		fmt.Printf("[DEBUG] CreateCategory - DB create error: %v\n", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create category"})
 		return
+	}
+	// GORM skips a zero-value field that has a column default, so an
+	// inactive category would be stored active (and Create reads the default
+	// back into the struct); set it explicitly.
+	if input.IsActive != nil && !*input.IsActive {
+		if err := utils.DB.Model(&category).Update("is_active", false).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create category"})
+			return
+		}
 	}
 
 	fmt.Printf("[DEBUG] CreateCategory - Category created successfully: %s\n", category.ID)

@@ -235,6 +235,8 @@ func SetupRoutes(r *gin.Engine) {
 		dashboard.GET("/profit-loss-report/excel", controllers.ExportProfitLossReportExcel)
 		dashboard.GET("/profit-loss-report/pdf", controllers.ExportProfitLossReportPDF)
 		dashboard.GET("/billwise-profit-report", controllers.GetBillwiseProfitReport)
+		dashboard.GET("/invoice-profit/:id", controllers.GetInvoiceProfit)
+		dashboard.GET("/product-profit-report", controllers.GetProductProfitReport)
 		dashboard.GET("/billwise-profit-report/excel", controllers.ExportBillwiseProfitReportExcel)
 		dashboard.GET("/billwise-profit-report/pdf", controllers.ExportBillwiseProfitReportPDF)
 		dashboard.GET("/daily-profit-report", controllers.GetDailyProfitReport)

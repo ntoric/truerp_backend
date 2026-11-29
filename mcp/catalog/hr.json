@@ -135,13 +135,13 @@
   },
   {
     "name": "update_staff",
-    "description": "Update a staff member.",
+    "description": "Update a staff member (salary, contact, bank details, active status…). Only the fields you pass change; everything else keeps its current value.",
     "spec": {
-      "kind": "endpoint",
+      "kind": "merge",
       "method": "PUT",
-      "path": "/api/v1/staff/:id",
-      "param_style": "auto",
-      "paginated": false
+      "get_path": "/api/v1/staff/:id",
+      "put_path": "/api/v1/staff/:id",
+      "no_unwrap": true
     },
     "annotations": {
       "readOnlyHint": false,
@@ -806,15 +806,60 @@
         },
         "start_date": {
           "type": "string",
-          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+          "description": "First day of the period, YYYY-MM-DD (e.g. 2026-11-01), inclusive"
         },
         "end_date": {
           "type": "string",
-          "description": "RFC 3339 datetime (e.g. '2026-10-18T14:30:00+05:30' or '2026-10-18T00:00:00Z'). Bare 'YYYY-MM-DD' is only acceptable on list/date-range filters, not on create/update payloads."
+          "description": "Last day of the period, YYYY-MM-DD (e.g. 2026-11-01), inclusive"
         }
       },
       "required": [
         "staff_id",
+        "start_date",
+        "end_date"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "preview_payroll_run",
+    "title": "Preview payroll run",
+    "description": "Preview salary due for every active staff member (or the given staff_ids) over a period, in one call: per person the attendance-derived days, deductions, advance recovery, extras and estimated net salary, plus any payroll already recorded for part of the period. Returns the total due. Read-only; nothing is saved. Use it for month-end questions like \"what salary do I owe for November?\", then create_payroll for each person the user confirms.",
+    "spec": {
+      "kind": "native"
+    },
+    "annotations": {
+      "title": "Preview payroll run",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "start_date": {
+          "type": "string",
+          "description": "First day of the period, YYYY-MM-DD (e.g. 2026-11-01)"
+        },
+        "end_date": {
+          "type": "string",
+          "description": "Last day of the period, YYYY-MM-DD, inclusive (e.g. 2026-11-30)"
+        },
+        "staff_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "Only these staff members (default: all active staff)"
+        },
+        "include_inactive": {
+          "type": "boolean",
+          "description": "Also include deactivated staff (ignored when staff_ids is given)"
+        }
+      },
+      "required": [
         "start_date",
         "end_date"
       ],
@@ -851,11 +896,11 @@
         },
         "start_date": {
           "type": "string",
-          "description": "Period start (required unless pay_all_due)"
+          "description": "Period start as RFC 3339 (e.g. 2026-11-01T00:00:00+05:30). Required unless pay_all_due."
         },
         "end_date": {
           "type": "string",
-          "description": "Period end (required unless pay_all_due)"
+          "description": "Period end as RFC 3339 (e.g. 2026-11-30T00:00:00+05:30), inclusive. Required unless pay_all_due."
         },
         "basic_salary": {
           "type": "number"
@@ -933,18 +978,21 @@
   },
   {
     "name": "update_payroll",
-    "description": "Update a payroll record.",
+    "description": "Update a payroll record (payment date, deductions, bonus, payment mode, notes). Net salary is recomputed. Pass status only to change it: \"paid\" pays any remaining balance, \"pending\" reverses every payment made so far. Only the fields you pass change; everything else keeps its current value.",
     "spec": {
-      "kind": "endpoint",
+      "kind": "merge",
       "method": "PUT",
-      "path": "/api/v1/payroll/:id",
-      "param_style": "auto",
-      "paginated": false
+      "get_path": "/api/v1/payroll/:id",
+      "put_path": "/api/v1/payroll/:id",
+      "no_unwrap": true,
+      "fresh_keys": [
+        "status"
+      ]
     },
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": false,
-      "idempotentHint": true,
+      "idempotentHint": false,
       "openWorldHint": false
     },
     "inputSchema": {
@@ -980,7 +1028,12 @@
           "type": "string"
         },
         "status": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "paid",
+            "pending"
+          ],
+          "description": "paid = pay the remaining balance now; pending = reverse all payments. Omit to leave payments as they are."
         }
       },
       "required": [
@@ -1442,13 +1495,13 @@
   },
   {
     "name": "update_staff_deduction",
-    "description": "Update a staff deduction.",
+    "description": "Update a staff deduction. Only the fields you pass change; everything else keeps its current value.",
     "spec": {
-      "kind": "endpoint",
+      "kind": "merge",
       "method": "PUT",
-      "path": "/api/v1/staff/deductions/:id",
-      "param_style": "auto",
-      "paginated": false
+      "get_path": "/api/v1/staff/deductions/:id",
+      "put_path": "/api/v1/staff/deductions/:id",
+      "no_unwrap": true
     },
     "annotations": {
       "readOnlyHint": false,
@@ -1723,13 +1776,18 @@
   },
   {
     "name": "update_staff_advance",
-    "description": "Update a staff advance.",
+    "description": "Update a staff advance's details. To record money recovered, use recover_staff_advance instead; recovery progress is kept as is. Only the fields you pass change; everything else keeps its current value.",
     "spec": {
-      "kind": "endpoint",
+      "kind": "merge",
       "method": "PUT",
-      "path": "/api/v1/staff/advances/:id",
-      "param_style": "auto",
-      "paginated": false
+      "get_path": "/api/v1/staff/advances/:id",
+      "put_path": "/api/v1/staff/advances/:id",
+      "no_unwrap": true,
+      "preserve_keys": [
+        "recovered_amount",
+        "pending_amount",
+        "is_recovered"
+      ]
     },
     "annotations": {
       "readOnlyHint": false,
@@ -2027,13 +2085,13 @@
   },
   {
     "name": "update_staff_extra",
-    "description": "Update a staff extra amount.",
+    "description": "Update a pending staff extra amount. Only the fields you pass change; everything else keeps its current value.",
     "spec": {
-      "kind": "endpoint",
+      "kind": "merge",
       "method": "PUT",
-      "path": "/api/v1/staff/extras/:id",
-      "param_style": "auto",
-      "paginated": false
+      "get_path": "/api/v1/staff/extras/:id",
+      "put_path": "/api/v1/staff/extras/:id",
+      "no_unwrap": true
     },
     "annotations": {
       "readOnlyHint": false,

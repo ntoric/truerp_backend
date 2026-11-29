@@ -943,5 +943,117 @@
       "properties": {},
       "additionalProperties": false
     }
+  },
+  {
+    "name": "get_my_plan",
+    "title": "Get my subscription plan",
+    "description": "The active store's TruERP subscription: plan, status, current billing cycle and renewal date.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/my-plan",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "title": "Get my subscription plan",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_my_plan_history",
+    "title": "Get my subscription history",
+    "description": "The store's past subscriptions with their billing cycles (invoice IDs) and payments (receipt IDs), for get_my_plan_invoice_pdf / get_my_plan_receipt_pdf.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/my-plan/history",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "title": "Get my subscription history",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_my_plan_invoice_pdf",
+    "title": "Download subscription invoice PDF",
+    "description": "Download the PDF invoice for one TruERP subscription billing cycle (cycle ID from get_my_plan_history).",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/my-plan/invoices/:cycleId",
+      "file_name": "subscription_invoice.pdf"
+    },
+    "annotations": {
+      "title": "Download subscription invoice PDF",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "cycle_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Billing cycle ID"
+        }
+      },
+      "required": [
+        "cycle_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_my_plan_receipt_pdf",
+    "title": "Download subscription receipt PDF",
+    "description": "Download the PDF receipt for one TruERP subscription payment (payment ID from get_my_plan_history).",
+    "spec": {
+      "kind": "download",
+      "method": "GET",
+      "path": "/api/v1/my-plan/receipts/:paymentId",
+      "file_name": "subscription_receipt.pdf"
+    },
+    "annotations": {
+      "title": "Download subscription receipt PDF",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "payment_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Subscription payment ID"
+        }
+      },
+      "required": [
+        "payment_id"
+      ],
+      "additionalProperties": false
+    }
   }
 ]

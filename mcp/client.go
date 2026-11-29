@@ -33,6 +33,8 @@ type apiClient struct {
 	// The MCP caller's address, so rate limits, IP rules and audit logs see
 	// the real client.
 	remoteAddr string
+	// Public origin of the MCP endpoint, for download links.
+	publicBase string
 }
 
 func (c *apiClient) snapshot() (token, storeID, missing string) {
@@ -56,7 +58,7 @@ func (c *apiClient) setToken(token string) {
 // withToken returns a client for the same caller that uses another token and
 // no store override (customer portal tokens).
 func (c *apiClient) withToken(token string) *apiClient {
-	return &apiClient{srv: c.srv, token: token, remoteAddr: c.remoteAddr}
+	return &apiClient{srv: c.srv, token: token, remoteAddr: c.remoteAddr, publicBase: c.publicBase}
 }
 
 // APIError is a non-2xx answer from the REST API.
@@ -317,6 +319,7 @@ type downloaded struct {
 	mimeType string
 	fileName string
 	bytes    int
+	raw      []byte
 }
 
 var dispositionRe = regexp.MustCompile(`(?i)filename\*?=(?:UTF-8'')?"?([^";]+)"?`)
@@ -338,7 +341,7 @@ func (c *apiClient) download(ctx context.Context, method, path string, query map
 	if mimeType == "" {
 		mimeType = "application/octet-stream"
 	}
-	d := &downloaded{base64: base64.StdEncoding.EncodeToString(res.body), mimeType: mimeType, bytes: len(res.body)}
+	d := &downloaded{base64: base64.StdEncoding.EncodeToString(res.body), mimeType: mimeType, bytes: len(res.body), raw: res.body}
 	if m := dispositionRe.FindStringSubmatch(res.header.Get("Content-Disposition")); m != nil {
 		if name, err := url.PathUnescape(m[1]); err == nil {
 			d.fileName = name

@@ -170,6 +170,7 @@ func customerGet(route string, idArg string, queryKeys ...string) customerRun {
 
 func customerPDF(route, idArg, fileName string) customerRun {
 	return func(ctx context.Context, s *Server, api *apiClient, args map[string]any) *toolResult {
+		delivery := takeDelivery(args)
 		p := strings.Replace(route, ":id", url.PathEscape(str(args[idArg])), 1)
 		f, err := api.download(ctx, http.MethodGet, p, nil, nil)
 		if err != nil {
@@ -179,7 +180,7 @@ func customerPDF(route, idArg, fileName string) customerRun {
 		if name == "" {
 			name = fileName
 		}
-		return fileResult(p, name, f, "Downloaded "+name+" ("+itoa(kb(f.bytes))+" KB), attached as a file.")
+		return s.deliver(api, delivery, p, name, f, "Downloaded "+name+" ("+itoa(kb(f.bytes))+" KB), attached as a file.")
 	}
 }
 

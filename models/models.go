@@ -617,14 +617,16 @@ type ProfitLossReport struct {
 // BillwiseProfitItem is one invoice line's margin contribution inside a
 // BillwiseProfitBill.
 type BillwiseProfitItem struct {
-	Description string  `json:"description"`
-	Quantity    float64 `json:"quantity"`
-	UnitPrice   float64 `json:"unit_price"`
-	DiscountPct float64 `json:"discount_pct"`
-	CostPrice   float64 `json:"cost_price"`  // product purchase price used as unit cost
-	SaleAmount  float64 `json:"sale_amount"` // qty × unit_price × (1 − discount/100)
-	CostAmount  float64 `json:"cost_amount"` // qty × cost_price
-	Profit      float64 `json:"profit"`
+	ProductID   *uuid.UUID `json:"product_id,omitempty"`
+	Description string     `json:"description"`
+	Quantity    float64    `json:"quantity"`
+	UnitPrice   float64    `json:"unit_price"`
+	DiscountPct float64    `json:"discount_pct"`
+	CostPrice   float64    `json:"cost_price"`  // product purchase price used as unit cost
+	SaleAmount  float64    `json:"sale_amount"` // qty × unit_price × (1 − discount/100)
+	CostAmount  float64    `json:"cost_amount"` // qty × cost_price
+	Profit      float64    `json:"profit"`      // sale_amount − cost_amount (before invoice-level discount/returns)
+	MarginPct   float64    `json:"margin_pct"`
 }
 
 // BillwiseProfitBill is one invoice's profit row in the billwise profit report.

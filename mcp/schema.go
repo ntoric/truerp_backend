@@ -21,6 +21,9 @@ import (
 var (
 	uuidRe  = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	emailRe = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
+	// search returns ids like "invoice:<uuid>"; models often pass those
+	// straight to get_invoice & co, so a uuid field accepts and strips them.
+	prefixedUUIDRe = regexp.MustCompile(`^[a-z_]+:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$`)
 )
 
 type schemaErrors []string
@@ -138,6 +141,10 @@ func validateValue(s map[string]any, v any, path string, errs *schemaErrors) any
 		}
 		switch s["format"] {
 		case "uuid":
+			str = strings.TrimSpace(str)
+			if m := prefixedUUIDRe.FindStringSubmatch(str); m != nil {
+				str = m[1]
+			}
 			if !uuidRe.MatchString(str) {
 				errs.add(path, "invalid uuid")
 			}

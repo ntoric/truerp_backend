@@ -43,10 +43,24 @@ descriptions, the presets (`essentials`), the opt-in toolsets, and the server in
 | `spec.kind` | Behaviour |
 |---|---|
 | `endpoint` | One REST call. `:params` in `path` come from the arguments (`:product-id` ← `product_id`). Other arguments go to the query string for GET/DELETE and to the JSON body otherwise (`param_style` `query`/`body` overrides). `paginated` list tools get `page=1&per_page=MCP_DEFAULT_PAGE_SIZE` when the model gives neither. |
-| `download` | Binary response (PDF, Excel, ZIP), returned as an embedded base64 resource. `method` POST sends the arguments as a JSON body. |
+| `download` | Binary response (PDF, Excel, ZIP). `method` POST sends the arguments as a JSON body. Gets a `delivery` argument automatically (see below). |
 | `upload` | Multipart upload. The model passes `csv_data` or `file_base64` (+ `file_name`), and the other arguments become form fields. |
 | `merge` | Safe partial settings update: GET `get_path`, overlay the given fields, then send to `put_path`. `secret_keys` are never copied from the masked GET. |
-| `custom`, `native` | Implemented in Go: `native.go` (search/fetch and a few downloads), `customer.go`, `staff_chat.go`. |
+| `custom`, `native` | Implemented in Go: `native.go` (search/fetch and a few downloads), `list_pdf.go` (`export_list_pdf`), `customer.go`, `staff_chat.go`. |
+
+### File delivery
+
+Every file tool (kind `download`, plus the native tools in `fileTools` in `files.go`) takes `delivery`:
+
+- `embed` (default): the file comes back inline as a base64 `resource` block.
+- `url`: the file is held in memory and the result has a temporary link, `{base}/mcp/files/{token}/{name}`, plus a JSON block with `download_url`, `file_name`, `mime_type`, `size_kb` and `expires_at`.
+- `both`: the inline file and the link.
+
+The link needs no login. Its 256-bit random token is the credential, so treat a link like the file itself. Settings: `MCP_FILE_URL_TTL_MINUTES` (default 30) and `MCP_FILE_STORE_MB` (default 200; the oldest files are evicted first). `{base}` is `MCP_PUBLIC_URL`, or the request's `X-Forwarded-Proto`/`Host`. Files live in one process's memory, so with several replicas `/mcp/files` must reach the same replica as the session (sticky routing, like `/mcp`).
+
+### List PDFs
+
+`export_list_pdf` turns any supported list (products, categories, parties, invoices, quotations, bills, orders, returns, payments, credit/debit notes, expenses, bank accounts, cash transactions, staff, warehouses) into a table PDF. It pages through the same REST list endpoint as the matching `list_*` tool, with the caller's token, so permissions and store scoping are unchanged. The PDF shows the business name, the active filters and a totals row. To add an entity, add an entry to `listEntities` in `list_pdf.go` and to the tool's `entity` enum in `catalog/reports.json`.
 
 Input schemas use a small JSON Schema subset, validated by `schema.go` the way zod did before. Unknown keys of closed
 objects are dropped, defaults are applied, and an optional `null` counts as omitted. Keep schemas free of `$ref`,

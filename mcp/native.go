@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"net/url"
@@ -30,10 +31,19 @@ type base64File struct {
 
 func base64Download(route string) nativeFn {
 	return func(ctx context.Context, s *Server, tc *toolContext, args map[string]any) *toolResult {
+		delivery := takeDelivery(args)
 		id := str(args["id"])
-		f, err := tc.api.download(ctx, http.MethodGet, strings.Replace(route, ":id", url.PathEscape(id), 1), nil, nil)
+		p := strings.Replace(route, ":id", url.PathEscape(id), 1)
+		f, err := tc.api.download(ctx, http.MethodGet, p, nil, nil)
 		if err != nil {
 			return errorResult(err)
+		}
+		if delivery != deliveryEmbed {
+			name := f.fileName
+			if name == "" {
+				name = id
+			}
+			return s.deliver(tc.api, delivery, p, name, f, fmt.Sprintf("Downloaded %s (%s, %d KB), attached as an embedded file.", name, f.mimeType, kb(f.bytes)))
 		}
 		return s.asResult(base64File{ID: id, MimeType: f.mimeType, Base64Length: len(f.base64), Base64Data: f.base64})
 	}

@@ -272,13 +272,13 @@
   },
   {
     "name": "get_billwise_profit_report",
-    "description": "Per-invoice profitability (sale minus purchase cost of items sold).",
+    "description": "Bill-wise (per sales invoice) profit for a period: each bill's sale value, discount, returns, purchase cost, profit and margin %, with per-line item profit. Profit = taxable sale after line discounts − invoice discount − returns − cost at the product's current purchase price.",
     "spec": {
       "kind": "endpoint",
       "method": "GET",
       "path": "/api/v1/dashboard/billwise-profit-report",
       "param_style": "auto",
-      "paginated": true
+      "paginated": false
     },
     "annotations": {
       "readOnlyHint": true,
@@ -289,36 +289,156 @@
     "inputSchema": {
       "type": "object",
       "properties": {
-        "from_date": {
+        "period": {
           "type": "string",
-          "description": "Start date filter (YYYY-MM-DD)"
+          "enum": [
+            "daily",
+            "weekly",
+            "monthly",
+            "yearly"
+          ],
+          "description": "Period grain (default monthly). Ignored when start_date and end_date are given."
         },
-        "to_date": {
+        "date": {
           "type": "string",
-          "description": "End date filter (YYYY-MM-DD)"
+          "description": "Anchor date inside the period, YYYY-MM-DD (default today)"
+        },
+        "start_date": {
+          "type": "string",
+          "description": "Custom range start, YYYY-MM-DD — use with end_date; overrides period"
+        },
+        "end_date": {
+          "type": "string",
+          "description": "Custom range end, YYYY-MM-DD (inclusive)"
         },
         "party_id": {
           "type": "string",
           "format": "uuid",
-          "description": "UUID"
+          "description": "Only bills for this customer"
         },
         "search": {
           "type": "string",
-          "description": "Free-text search"
+          "description": "Match invoice number or party name"
         },
         "sort": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "newest",
+            "oldest",
+            "profit_desc",
+            "profit_asc",
+            "sale_desc"
+          ],
+          "description": "Default newest"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_invoice_profit",
+    "description": "Profit on one sale: for every product line on the invoice — quantity, selling price, line discount, unit cost (product's current purchase price), sale value, cost, profit and margin % — plus the bill's totals net of invoice-level discount and linked sales returns/credit notes. Amounts exclude tax. Accepts the invoice UUID or invoice number.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/dashboard/invoice-profit/:id",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Invoice UUID (or 'invoice:<uuid>' from search) or invoice number, e.g. INV-0042"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_product_profit_report",
+    "description": "Product-wise profit on sales for a period: per product — bills, quantity sold, sale value, apportioned invoice discount, returns, cost, profit, margin % and average selling price — plus totals. Use it for 'most/least profitable products' or the profit made on one product (product_id). Amounts exclude tax; cost is the product's current purchase price. Totals reconcile with get_billwise_profit_report for the same period.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/dashboard/product-profit-report",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "enum": [
+            "daily",
+            "weekly",
+            "monthly",
+            "yearly"
+          ],
+          "description": "Period grain (default monthly). Ignored when start_date and end_date are given."
         },
-        "page": {
+        "date": {
+          "type": "string",
+          "description": "Anchor date inside the period, YYYY-MM-DD (default today)"
+        },
+        "start_date": {
+          "type": "string",
+          "description": "Custom range start, YYYY-MM-DD — use with end_date; overrides period"
+        },
+        "end_date": {
+          "type": "string",
+          "description": "Custom range end, YYYY-MM-DD (inclusive)"
+        },
+        "product_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Only this product"
+        },
+        "party_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Only sales to this customer"
+        },
+        "search": {
+          "type": "string",
+          "description": "Match product name"
+        },
+        "sort": {
+          "type": "string",
+          "enum": [
+            "profit_desc",
+            "profit_asc",
+            "margin_desc",
+            "margin_asc",
+            "sale_desc",
+            "quantity_desc",
+            "name"
+          ],
+          "description": "Default profit_desc"
+        },
+        "limit": {
           "type": "integer",
           "minimum": 1,
-          "description": "Page number (default 1)"
-        },
-        "per_page": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 500,
-          "description": "Items per page (default 25). Responses include the total count."
+          "maximum": 1000,
+          "description": "Return only the top N products after sorting (totals still cover all)"
         }
       },
       "additionalProperties": false
@@ -3154,6 +3274,102 @@
       },
       "required": [
         "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_list_pdf",
+    "title": "Export a list as PDF",
+    "description": "Export a whole list of records as a printable table PDF, returned as an embedded file. Supports: bank_accounts, cash_transactions, categories, credit_notes, debit_notes, delivery_challans, expense_categories, expenses, invoices, parties, payments_in, payments_out, products, purchase_bills, purchase_orders, purchase_returns, quotations, sales_returns, staff, warehouses. Fetches every matching record (not just one page), adds the business name, active filters and a totals row for amount columns. Filters are the same as the matching list_* tool, e.g. products {search, category, unit}; invoices {status, party_id, search, from, to, sort, order}; purchase_bills {search, party_id, status, payable, from_date, to_date}; payments_in/payments_out/expenses {search, from, to, …}; credit_notes/debit_notes/sales_returns/purchase_returns {party_id, status, from_date, to_date}. An unsupported filter is rejected with the list of valid ones. Pass columns (field names from the list_* tool's rows, dot paths like party.name allowed) to choose what is printed. For a single invoice, bill, quotation or receipt use its own *_pdf tool; for parties a dedicated export_parties_pdf also exists.",
+    "spec": {
+      "kind": "native"
+    },
+    "annotations": {
+      "title": "Export a list as PDF",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "entity": {
+          "type": "string",
+          "enum": [
+            "bank_accounts",
+            "cash_transactions",
+            "categories",
+            "credit_notes",
+            "debit_notes",
+            "delivery_challans",
+            "expense_categories",
+            "expenses",
+            "invoices",
+            "parties",
+            "payments_in",
+            "payments_out",
+            "products",
+            "purchase_bills",
+            "purchase_orders",
+            "purchase_returns",
+            "quotations",
+            "sales_returns",
+            "staff",
+            "warehouses"
+          ],
+          "description": "Which list to export"
+        },
+        "filters": {
+          "type": "object",
+          "description": "Filters for the list, as accepted by the matching list_* tool (dates as YYYY-MM-DD)",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          }
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "maxItems": 12,
+          "description": "Optional fields to print instead of the default columns, in order, e.g. [\"name\",\"item_code\",\"sale_price\"]"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional heading (default: the list's name)"
+        },
+        "orientation": {
+          "type": "string",
+          "enum": [
+            "portrait",
+            "landscape"
+          ],
+          "description": "Default: landscape when more than 5 columns"
+        },
+        "max_rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 2000,
+          "description": "Stop after this many records (default 2000)"
+        }
+      },
+      "required": [
+        "entity"
       ],
       "additionalProperties": false
     }

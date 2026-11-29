@@ -62,6 +62,8 @@ type Config struct {
 	MaxSessions      int
 	Stateless        bool
 	Timeout          time.Duration
+	FileURLTTL       time.Duration // lifetime of download links
+	FileStoreBytes   int           // memory cap for files behind download links
 }
 
 func envInt(name string, def int) int {
@@ -111,6 +113,8 @@ func ConfigFromEnv() Config {
 		MaxSessions:      positive(envInt("MCP_MAX_SESSIONS", 1000), 1000),
 		Stateless:        stateless,
 		Timeout:          time.Duration(positive(envInt("MCP_TOOL_TIMEOUT_MS", 60000), 60000)) * time.Millisecond,
+		FileURLTTL:       time.Duration(positive(envInt("MCP_FILE_URL_TTL_MINUTES", 30), 30)) * time.Minute,
+		FileStoreBytes:   positive(envInt("MCP_FILE_STORE_MB", 200), 200) << 20,
 	}
 }
 
@@ -134,6 +138,8 @@ type Server struct {
 
 	tokenMu    sync.Mutex
 	tokenCache map[string]cachedPrincipal
+
+	files *fileStore // download links
 }
 
 type principal struct {
@@ -187,6 +193,7 @@ func Register(r *gin.Engine, opts Options) (*Server, error) {
 		issuer:     opts.Issuer,
 		sessions:   map[string]*session{},
 		tokenCache: map[string]cachedPrincipal{},
+		files:      newFileStore(positiveDuration(opts.Config.FileURLTTL, 30*time.Minute), opts.Config.FileStoreBytes),
 	}
 	userAgent = serverName + "/" + cat.Meta.Version
 	if !s.cfg.Enabled {
@@ -202,6 +209,8 @@ func Register(r *gin.Engine, opts Options) (*Server, error) {
 	r.GET("/.well-known/oauth-protected-resource", s.handleResourceMetadata)
 	r.GET("/.well-known/oauth-protected-resource/*resource", s.handleResourceMetadata)
 	r.GET("/openapi.json", s.handleOpenAPI)
+	r.GET("/mcp/files/:token/:name", s.handleFile)
+	r.HEAD("/mcp/files/:token/:name", s.handleFile)
 
 	go s.sweep()
 	log.Printf("MCP server %s: %d tools at /mcp (Streamable HTTP) and /sse (legacy), default %s%s",
@@ -229,6 +238,13 @@ func (s *Server) publicBase(c *gin.Context) string {
 		host = c.Request.Host
 	}
 	return proto + "://" + host
+}
+
+func positiveDuration(d, def time.Duration) time.Duration {
+	if d > 0 {
+		return d
+	}
+	return def
 }
 
 func noStoreJSON(c *gin.Context, status int, body any) {
@@ -418,7 +434,7 @@ func (s *Server) newSession(c *gin.Context, p *principal, kind string) *session 
 		filter:   filter,
 		tools:    tools,
 		allowed:  allowed,
-		api:      &apiClient{srv: s, token: p.token, storeID: storeIDFor(c, p), missing: chatMessage(p), remoteAddr: remoteAddr(c)},
+		api:      &apiClient{srv: s, token: p.token, storeID: storeIDFor(c, p), missing: chatMessage(p), remoteAddr: remoteAddr(c), publicBase: s.publicBase(c)},
 		chat:     chat,
 		lastSeen: time.Now(),
 		closed:   make(chan struct{}),

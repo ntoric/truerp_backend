@@ -258,7 +258,7 @@ func TestStreamableToolCalls(t *testing.T) {
 		} `json:"tools"`
 	}
 	_ = json.Unmarshal(decode(t, w).Result, &list)
-	if len(list.Tools) < 50 || len(list.Tools) > 60 {
+	if len(list.Tools) < 50 || len(list.Tools) > 65 {
 		t.Fatalf("essentials: %d tools", len(list.Tools))
 	}
 	if strings.Contains(w.Body.String(), `"$ref"`) {
