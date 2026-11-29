@@ -34,14 +34,24 @@ func TestHRPartialUpdates(t *testing.T) {
 		t.Fatalf("update_staff clobbered fields: %v", got)
 	}
 
-	// Advance: editing the reason keeps the recovery progress.
+	// Advance: a reason-only edit keeps amount, date and mode.
 	adv := callJSON(t, f, tok, sid, "create_staff_advance", `{"staff_id":"`+id+`","amount":2000,"advance_date":"2026-11-05T00:00:00+05:30","payment_mode":"cash"}`)
 	advID := adv["id"].(string)
-	callJSON(t, f, tok, sid, "recover_staff_advance", `{"id":"`+advID+`","recovery_amount":500}`)
 	callJSON(t, f, tok, sid, "update_staff_advance", `{"id":"`+advID+`","reason":"Festival"}`)
 	got = callJSON(t, f, tok, sid, "get_staff_advance", `{"id":"`+advID+`"}`)
+	if got["reason"] != "Festival" || got["amount"] != 2000.0 || got["pending_amount"] != 2000.0 ||
+		got["payment_mode"] != "cash" || !strings.HasPrefix(got["advance_date"].(string), "2026-11-0") {
+		t.Fatalf("update_staff_advance clobbered fields: %v", got)
+	}
+
+	// Once recovery has started the advance is locked against edits.
+	callJSON(t, f, tok, sid, "recover_staff_advance", `{"id":"`+advID+`","recovery_amount":500}`)
+	if res := f.call(t, tok, sid, "update_staff_advance", `{"id":"`+advID+`","reason":"Changed"}`); !res.IsError || !strings.Contains(text(res), "recovered") {
+		t.Fatalf("update_staff_advance on a recovered advance should fail: %s", text(res))
+	}
+	got = callJSON(t, f, tok, sid, "get_staff_advance", `{"id":"`+advID+`"}`)
 	if got["reason"] != "Festival" || got["recovered_amount"] != 500.0 || got["pending_amount"] != 1500.0 {
-		t.Fatalf("update_staff_advance lost recovery: %v", got)
+		t.Fatalf("recovered advance changed: %v", got)
 	}
 
 	// Payroll: a notes-only edit keeps date, bonus and payments.

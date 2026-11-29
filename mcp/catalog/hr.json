@@ -1776,7 +1776,7 @@
   },
   {
     "name": "update_staff_advance",
-    "description": "Update a staff advance's details. To record money recovered, use recover_staff_advance instead; recovery progress is kept as is. Only the fields you pass change; everything else keeps its current value.",
+    "description": "Update a staff advance's details. Only an advance with nothing recovered yet can be edited; once recover_staff_advance has been used it is locked. To record money recovered, use recover_staff_advance instead. Only the fields you pass change; everything else keeps its current value.",
     "spec": {
       "kind": "merge",
       "method": "PUT",
