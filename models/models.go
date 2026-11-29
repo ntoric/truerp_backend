@@ -342,9 +342,12 @@ type InvoiceItem struct {
 	// PurchasePrice snapshots the product's purchase price when the item was billed.
 	PurchasePrice *float64 `json:"purchase_price,omitempty"`
 	// StockBalance snapshots the product's remaining stock when the item was billed.
-	StockBalance *float64  `json:"stock_balance,omitempty"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	StockBalance *float64 `json:"stock_balance,omitempty"`
+	// LineNo is the item's 1-based position on the bill, so every view
+	// (app preview, A4 print, thermal) lists items in the order entered.
+	LineNo    int       `json:"line_no" gorm:"default:0"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 type Payment struct {
@@ -1765,8 +1768,11 @@ type StaffAdvancePayment struct {
 	BankAccount           *BankAccount   `json:"bank_account,omitempty" gorm:"foreignKey:BankAccountID"`
 	Reference             string         `json:"reference"`
 	Notes                 string         `json:"notes"`
-	Status                string         `json:"status" gorm:"default:'pending'"` // pending, partial, recovered
+	Status                string         `json:"status" gorm:"default:'pending'"` // pending, partial, recovered, cancelled
 	ExpenseID             *uuid.UUID     `json:"expense_id,omitempty" gorm:"type:uuid;index"`
+	CancelReason          string         `json:"cancel_reason,omitempty"`
+	CancelledAt           *time.Time     `json:"cancelled_at,omitempty"`
+	CancelledBy           string         `json:"cancelled_by,omitempty"`
 	RecoveredByPayrollID  *uuid.UUID     `json:"recovered_by_payroll_id,omitempty" gorm:"type:uuid;index"`
 	PayrollRecoveryAmount float64        `json:"payroll_recovery_amount" gorm:"default:0"`
 	CreatedAt             time.Time      `json:"created_at"`

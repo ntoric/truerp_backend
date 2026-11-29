@@ -185,6 +185,8 @@ func allApplicationModels() []interface{} {
 		&models.CustomerPortalSettings{},
 		&models.CustomerPortalAccess{},
 		&models.B2BShopSettings{},
+		&models.ShopAppSettings{},
+		&models.ShopAppStore{},
 		&models.B2BCatalogItem{},
 		&models.B2BOrder{},
 		&models.B2BOrderItem{},

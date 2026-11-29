@@ -755,6 +755,7 @@ func SetupRoutes(r *gin.Engine) {
 		staff.GET("/advances/:id", controllers.GetStaffAdvancePayment)
 		staff.PUT("/advances/:id", controllers.UpdateStaffAdvancePayment)
 		staff.POST("/advances/:id/recover", controllers.RecoverStaffAdvance)
+		staff.POST("/advances/:id/cancel", controllers.CancelStaffAdvance)
 		staff.DELETE("/advances/:id", controllers.DeleteStaffAdvancePayment)
 
 		// Staff Extra Amounts routes
@@ -1207,6 +1208,15 @@ func SetupRoutes(r *gin.Engine) {
 		customerPortalAdmin.PUT("/access/:party_id", controllers.UpsertCustomerPortalAccess)
 		customerPortalAdmin.GET("/tickets", controllers.AdminListSupportTickets)
 		customerPortalAdmin.PUT("/tickets/:id", controllers.AdminUpdateSupportTicket)
+	}
+
+	// Buyer mobile app (TruERP Shop): which stores it offers. Configured by
+	// super admins; the app reads the public config at launch.
+	shopApp := r.Group("/api/v1/shop-app")
+	{
+		shopApp.GET("/config", middleware.RateLimitByIP(120, time.Minute), controllers.GetPublicShopAppConfig)
+		shopApp.GET("/settings", middleware.AuthRequired(), middleware.SuperAdminRequired(), controllers.GetShopAppSettings)
+		shopApp.PUT("/settings", middleware.AuthRequired(), middleware.SuperAdminRequired(), controllers.UpdateShopAppSettings)
 	}
 
 	// B2B shop — store-side management of the storefront, catalogue and orders.

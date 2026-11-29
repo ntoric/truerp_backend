@@ -17,7 +17,7 @@ import (
 )
 
 type ThermalPrintRequest struct {
-	DocumentType string    `json:"document_type" binding:"required"` // invoice, expense
+	DocumentType string    `json:"document_type" binding:"required"` // invoice, expense, purchase_bill
 	DocumentID   uuid.UUID `json:"document_id" binding:"required"`
 	PrintSize    string    `json:"print_size" binding:"required"` // 1inch, 1.5inch, 2inch, 3inch
 }
@@ -124,7 +124,7 @@ type ThermalPrintResponse struct {
 }
 
 type DocumentPrintRequest struct {
-	DocumentType string    `json:"document_type" binding:"required"` // invoice, expense
+	DocumentType string    `json:"document_type" binding:"required"` // invoice, expense, purchase_bill
 	DocumentID   uuid.UUID `json:"document_id" binding:"required"`
 	Mode         string    `json:"mode"` // a4, thermal, or empty to use settings
 	PrintSize    string    `json:"print_size"`
@@ -194,6 +194,9 @@ func GenerateThermalPrint(c *gin.Context) {
 		content, width, logoURL = generateInvoiceThermal(userID, req.DocumentID, req.PrintSize, &storeID)
 	case "expense":
 		content, width, logoURL = generateExpenseThermal(userID, req.DocumentID, req.PrintSize)
+	case "purchase_bill":
+		storeID, _ := currentStoreID(c)
+		content, width, logoURL = generatePurchaseBillThermal(userID, req.DocumentID, req.PrintSize, &storeID)
 	default:
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid document type"})
 		return
@@ -275,6 +278,54 @@ func GenerateDocumentPrint(c *gin.Context) {
 		pdfBytes, err := buildInvoiceDocumentPDF(invoice, &business, settings)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to build invoice PDF page"})
+			return
+		}
+		c.JSON(http.StatusOK, DocumentPrintResponse{
+			Mode:        "a4",
+			PDFBase64:   base64.StdEncoding.EncodeToString(pdfBytes),
+			ContentType: "application/pdf",
+			PrinterName: settings.DocumentPrinterName,
+			Title:       title,
+		})
+	case "purchase_bill":
+		var bill models.PurchaseBill
+		if err := utils.DB.Where("user_id = ? AND id = ?", userID, req.DocumentID).
+			Preload("Party").
+			Preload("Items").
+			First(&bill).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Purchase bill not found"})
+			return
+		}
+		title := "Purchase Invoice " + bill.BillNumber
+
+		if mode == "thermal" {
+			storeID, _ := currentStoreID(c)
+			content, width, logoURL := generatePurchaseBillThermal(userID, req.DocumentID, printSize, &storeID)
+			if content == "" {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate thermal print"})
+				return
+			}
+			pdfBase64 := ""
+			if pdfBytes, err := buildThermalReceiptPDF(content, width, logoURL); err == nil {
+				pdfBase64 = base64.StdEncoding.EncodeToString(pdfBytes)
+			}
+			c.JSON(http.StatusOK, DocumentPrintResponse{
+				Mode:        "thermal",
+				PDFBase64:   pdfBase64,
+				ContentType: "application/pdf",
+				Content:     content,
+				Width:       width,
+				PrinterName: settings.ThermalPrinterName,
+				Title:       title,
+				LogoURL:     logoURL,
+				LogoBase64:  thermalLogoDataURL(logoURL),
+			})
+			return
+		}
+
+		pdfBytes, err := buildPurchaseBillPDF(&bill)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to build purchase invoice PDF page"})
 			return
 		}
 		c.JSON(http.StatusOK, DocumentPrintResponse{

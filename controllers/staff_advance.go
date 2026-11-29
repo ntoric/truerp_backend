@@ -212,30 +212,70 @@ func applyStaffAdvanceExpense(tx *gorm.DB, userID uuid.UUID, advance *models.Sta
 	return tx.Model(advance).Update("expense_id", expense.ID).Error
 }
 
-func UpdateStaffAdvancePayment(c *gin.Context) {
+// reverseStaffAdvanceExpense undoes the Staff Advance expense created for an
+// advance payout: the cash/bank entry, the ledger posting and the expense itself.
+func reverseStaffAdvanceExpense(tx *gorm.DB, userID uuid.UUID, advance *models.StaffAdvancePayment) error {
+	if advance.ExpenseID == nil {
+		return nil
+	}
+	var expense models.Expense
+	if err := tx.Where("user_id = ? AND id = ?", userID, *advance.ExpenseID).First(&expense).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil
+		}
+		return err
+	}
+	if err := reverseExpenseCashOut(tx, userID, expense.ExpenseNumber); err != nil {
+		return err
+	}
+	if err := reverseAccountingByRef(tx, userID, "expense", expense.ID); err != nil {
+		return err
+	}
+	if err := tx.Where("expense_id = ?", expense.ID).Delete(&models.ExpenseItem{}).Error; err != nil {
+		return err
+	}
+	return tx.Delete(&expense).Error
+}
+
+// canManageStaffAdvance reports whether the caller's role may edit or cancel advances.
+func canManageStaffAdvance(c *gin.Context) bool {
+	role, _ := c.Get("role")
+	switch role {
+	case "owner", "super_admin", "admin", "manager":
+		return true
+	}
+	return false
+}
+
+// isStaffAdvanceRecovered reports whether any part of the advance has been
+// recovered, manually or through payroll. Such advances are locked.
+func isStaffAdvanceRecovered(advance *models.StaffAdvancePayment) bool {
+	return advance.RecoveredAmount > 0 || advance.RecoveredByPayrollID != nil ||
+		advance.Status == "recovered" || advance.Status == "partial"
+}
+
+// CancelStaffAdvance voids an advance salary that has not been recovered yet.
+// The payout expense and its cash/bank entry are reversed, and the advance is
+// kept as "cancelled" (rather than deleted) so the history stays auditable.
+func CancelStaffAdvance(c *gin.Context) {
 	userID := c.MustGet("user_id").(uuid.UUID)
 	userName := ""
 	if name, exists := c.Get("user_name"); exists {
-		userName = name.(string)
+		userName, _ = name.(string)
+	}
+	if !canManageStaffAdvance(c) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Only an admin or manager can cancel an advance salary"})
+		return
 	}
 	id := c.Param("id")
 
 	var input struct {
-		Amount               float64    `json:"amount"`
-		Reason               string     `json:"reason"`
-		AdvanceDate          time.Time  `json:"advance_date"`
-		ExpectedRecoveryDate *time.Time `json:"expected_recovery_date"`
-		IsRecovered          bool       `json:"is_recovered"`
-		RecoveredAmount      float64    `json:"recovered_amount"`
-		PendingAmount        float64    `json:"pending_amount"`
-		PaymentMode          string     `json:"payment_mode"`
-		Reference            string     `json:"reference"`
-		Status               string     `json:"status"`
-		Notes                string     `json:"notes"`
+		Reason string `json:"reason"`
 	}
-
-	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	_ = c.ShouldBindJSON(&input)
+	reason := strings.TrimSpace(input.Reason)
+	if reason == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Reason is required to cancel an advance"})
 		return
 	}
 
@@ -244,37 +284,157 @@ func UpdateStaffAdvancePayment(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Advance payment not found"})
 		return
 	}
-
-	updates := map[string]interface{}{
-		"amount":                 input.Amount,
-		"reason":                 input.Reason,
-		"advance_date":           input.AdvanceDate,
-		"expected_recovery_date": input.ExpectedRecoveryDate,
-		"is_recovered":           input.IsRecovered,
-		"recovered_amount":       input.RecoveredAmount,
-		"pending_amount":         input.PendingAmount,
-		"payment_mode":           input.PaymentMode,
-		"reference":              input.Reference,
-		"status":                 input.Status,
-		"notes":                  input.Notes,
+	if advance.Status == "cancelled" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Advance is already cancelled"})
+		return
+	}
+	if isStaffAdvanceRecovered(&advance) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "This advance has already been (partly) recovered and cannot be cancelled"})
+		return
 	}
 
-	// Auto-update status based on recovery
-	if input.RecoveredAmount >= input.Amount && input.Amount > 0 {
-		updates["status"] = "recovered"
-		updates["is_recovered"] = true
-		updates["pending_amount"] = 0
-	} else if input.RecoveredAmount > 0 && input.RecoveredAmount < input.Amount {
-		updates["status"] = "partial"
-		updates["pending_amount"] = input.Amount - input.RecoveredAmount
+	now := time.Now()
+	err := utils.DB.Transaction(func(tx *gorm.DB) error {
+		if err := reverseStaffAdvanceExpense(tx, userID, &advance); err != nil {
+			return err
+		}
+		return tx.Model(&advance).Updates(map[string]interface{}{
+			"status":         "cancelled",
+			"pending_amount": 0,
+			"expense_id":     nil,
+			"cancel_reason":  reason,
+			"cancelled_at":   now,
+			"cancelled_by":   userName,
+		}).Error
+	})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to cancel advance payment"})
+		return
 	}
 
-	if err := utils.DB.Model(&advance).Updates(updates).Error; err != nil {
+	CreateAuditLog(
+		userID,
+		userName,
+		"cancel",
+		"staff_advance",
+		&advance.ID,
+		advance.AdvanceNumber,
+		fmt.Sprintf("Cancelled staff advance: %s", advance.AdvanceNumber),
+		c.ClientIP(),
+		c.GetHeader("User-Agent"),
+		map[string]interface{}{
+			"amount": advance.Amount,
+			"reason": reason,
+		},
+		"success",
+		"",
+	)
+
+	utils.DB.Preload("BankAccount").First(&advance, advance.ID)
+	c.JSON(http.StatusOK, advance)
+}
+
+// UpdateStaffAdvancePayment edits an advance that has not been recovered yet.
+// Only the payout details (amount, date, account, reason, notes) can change;
+// the old Staff Advance expense and its cash/bank entry are reversed and
+// re-posted with the new values so balances and the ledger stay correct.
+func UpdateStaffAdvancePayment(c *gin.Context) {
+	userID := c.MustGet("user_id").(uuid.UUID)
+	userName := ""
+	if name, exists := c.Get("user_name"); exists {
+		userName, _ = name.(string)
+	}
+	if !canManageStaffAdvance(c) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Only an admin or manager can edit an advance salary"})
+		return
+	}
+	id := c.Param("id")
+
+	var input struct {
+		Amount               float64    `json:"amount" binding:"required"`
+		Reason               string     `json:"reason"`
+		AdvanceDate          time.Time  `json:"advance_date" binding:"required"`
+		ExpectedRecoveryDate *time.Time `json:"expected_recovery_date"`
+		PaymentMode          string     `json:"payment_mode"`
+		BankAccountID        *uuid.UUID `json:"bank_account_id"`
+		Reference            string     `json:"reference"`
+		Notes                string     `json:"notes"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if input.Amount <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Amount must be greater than 0"})
+		return
+	}
+	if err := validateUserBankAccount(userID, input.BankAccountID); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid bank account"})
+		return
+	}
+	paymentMode := input.PaymentMode
+	if paymentMode == "" {
+		if input.BankAccountID == nil {
+			paymentMode = "cash"
+		} else {
+			paymentMode = "bank_transfer"
+		}
+	}
+
+	var advance models.StaffAdvancePayment
+	if err := utils.DB.Where("user_id = ? AND id = ?", userID, id).First(&advance).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Advance payment not found"})
+		return
+	}
+	if advance.Status == "cancelled" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "A cancelled advance cannot be edited"})
+		return
+	}
+	if isStaffAdvanceRecovered(&advance) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "This advance has already been (partly) recovered and cannot be edited"})
+		return
+	}
+
+	var staff models.Staff
+	if err := utils.DB.Where("user_id = ? AND id = ?", userID, advance.StaffID).First(&staff).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Staff not found"})
+		return
+	}
+
+	before := map[string]interface{}{
+		"amount":       advance.Amount,
+		"advance_date": advance.AdvanceDate,
+		"payment_mode": advance.PaymentMode,
+	}
+
+	err := utils.DB.Transaction(func(tx *gorm.DB) error {
+		if err := reverseStaffAdvanceExpense(tx, userID, &advance); err != nil {
+			return err
+		}
+		if err := tx.Model(&advance).Updates(map[string]interface{}{
+			"amount":                 input.Amount,
+			"pending_amount":         input.Amount,
+			"reason":                 input.Reason,
+			"advance_date":           input.AdvanceDate,
+			"expected_recovery_date": input.ExpectedRecoveryDate,
+			"payment_mode":           paymentMode,
+			"bank_account_id":        input.BankAccountID,
+			"reference":              input.Reference,
+			"notes":                  input.Notes,
+			"expense_id":             nil,
+		}).Error; err != nil {
+			return err
+		}
+		if err := tx.First(&advance, advance.ID).Error; err != nil {
+			return err
+		}
+		return applyStaffAdvanceExpense(tx, userID, &advance, staff.Name)
+	})
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update advance payment"})
 		return
 	}
 
-	// Log advance payment update
 	CreateAuditLog(
 		userID,
 		userName,
@@ -286,14 +446,16 @@ func UpdateStaffAdvancePayment(c *gin.Context) {
 		c.ClientIP(),
 		c.GetHeader("User-Agent"),
 		map[string]interface{}{
-			"amount":           input.Amount,
-			"status":           input.Status,
-			"recovered_amount": input.RecoveredAmount,
+			"before":       before,
+			"amount":       input.Amount,
+			"advance_date": input.AdvanceDate,
+			"payment_mode": paymentMode,
 		},
 		"success",
 		"",
 	)
 
+	utils.DB.Preload("BankAccount").First(&advance, advance.ID)
 	c.JSON(http.StatusOK, advance)
 }
 
@@ -312,23 +474,8 @@ func DeleteStaffAdvancePayment(c *gin.Context) {
 	}
 
 	err := utils.DB.Transaction(func(tx *gorm.DB) error {
-		// Reverse the expense/cash-out that was created for this advance.
-		if advance.ExpenseID != nil {
-			var expense models.Expense
-			if err := tx.Where("user_id = ? AND id = ?", userID, *advance.ExpenseID).First(&expense).Error; err == nil {
-				if err := reverseExpenseCashOut(tx, userID, expense.ExpenseNumber); err != nil {
-					return err
-				}
-				if err := reverseAccountingByRef(tx, userID, "expense", expense.ID); err != nil {
-					return err
-				}
-				if err := tx.Where("expense_id = ?", expense.ID).Delete(&models.ExpenseItem{}).Error; err != nil {
-					return err
-				}
-				if err := tx.Delete(&expense).Error; err != nil {
-					return err
-				}
-			}
+		if err := reverseStaffAdvanceExpense(tx, userID, &advance); err != nil {
+			return err
 		}
 		return tx.Delete(&advance).Error
 	})
@@ -380,6 +527,11 @@ func RecoverStaffAdvance(c *gin.Context) {
 	var advance models.StaffAdvancePayment
 	if err := utils.DB.Where("user_id = ? AND id = ?", userID, id).First(&advance).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Advance payment not found"})
+		return
+	}
+
+	if advance.Status == "cancelled" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "A cancelled advance cannot be recovered"})
 		return
 	}
 
@@ -458,7 +610,7 @@ func GetStaffAdvanceStats(c *gin.Context) {
 		ThisMonth         float64 `json:"this_month"`
 	}
 
-	query := utils.DB.Model(&models.StaffAdvancePayment{}).Where("user_id = ?", userID)
+	query := utils.DB.Model(&models.StaffAdvancePayment{}).Where("user_id = ? AND status <> ?", userID, "cancelled")
 	if staffID != "" {
 		query = query.Where("staff_id = ?", staffID)
 	}
@@ -477,7 +629,7 @@ func GetStaffAdvanceStats(c *gin.Context) {
 	// This month
 	now := time.Now()
 	startOfMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
-	monthQuery := utils.DB.Model(&models.StaffAdvancePayment{}).Where("user_id = ? AND advance_date >= ?", userID, startOfMonth)
+	monthQuery := utils.DB.Model(&models.StaffAdvancePayment{}).Where("user_id = ? AND advance_date >= ? AND status <> ?", userID, startOfMonth, "cancelled")
 	if staffID != "" {
 		monthQuery = monthQuery.Where("staff_id = ?", staffID)
 	}
