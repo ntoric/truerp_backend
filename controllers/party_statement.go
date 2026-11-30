@@ -650,7 +650,7 @@ func renderPartyStatementPDFWith(userID, partyID uuid.UUID, from, to string, ov 
 	}
 	applyStatementOverride(&ledger.Party, ov)
 	business := resolveSellerBusiness(userID, nil)
-	loc, _ := ConfiguredLocationForUser(userID)
+	loc := partyStatementLocation(userID)
 	pdfBytes, err := buildPartyStatementPDF(ledger, &business, loc)
 	if err != nil {
 		return nil, nil, errors.New("failed to generate statement PDF")
@@ -835,7 +835,7 @@ func sendPartyStatementTelegram(
 	}
 
 	business := resolveSellerBusiness(userID, nil)
-	loc, _ := ConfiguredLocationForUser(userID)
+	loc := partyStatementLocation(userID)
 	pdfBytes, err := buildPartyStatementPDF(ledger, &business, loc)
 	if err != nil {
 		return finish("failed", errors.New("failed to generate statement PDF"))

@@ -159,6 +159,7 @@ type partyStatementScheduleInput struct {
 	Weekday            int              `json:"weekday"`
 	DayOfMonth         int              `json:"day_of_month"`
 	SendTime           string           `json:"send_time"`
+	Timezone           *string          `json:"timezone"` // "" = store timezone, omitted = unchanged
 	Period             string           `json:"period"`
 	PeriodDays         int              `json:"period_days"`
 	FromDate           string           `json:"from_date"`
@@ -198,6 +199,14 @@ func applyScheduleInput(userID uuid.UUID, s *models.PartyStatementSchedule, in p
 		if in.DayOfMonth < 0 || in.DayOfMonth > 28 {
 			return errors.New("day of month must be 1–28, or last day")
 		}
+	}
+
+	if in.Timezone != nil {
+		tz := strings.TrimSpace(*in.Timezone)
+		if err := ValidateTimezone(tz); err != nil || tz == "Local" {
+			return errors.New("pick a valid timezone, e.g. Asia/Kolkata")
+		}
+		s.Timezone = tz
 	}
 
 	period := strings.TrimSpace(in.Period)
@@ -272,10 +281,28 @@ func applyScheduleInput(userID uuid.UUID, s *models.PartyStatementSchedule, in p
 	return nil
 }
 
+// partyStatementLocation is the store's timezone for statements: the one set
+// in Developer Settings, or IST when unset. The server clock is not used, as
+// it is UTC in Docker and "10:00" would go out at 3:30 pm IST.
+func partyStatementLocation(userID uuid.UUID) *time.Location {
+	return dailyProfitUserLocation(userID)
+}
+
+// statementScheduleLocation is the timezone a schedule runs in: its own, or
+// the store's when it has none.
+func statementScheduleLocation(s models.PartyStatementSchedule) *time.Location {
+	if s.Timezone != "" {
+		if loc, err := time.LoadLocation(s.Timezone); err == nil {
+			return loc
+		}
+	}
+	return partyStatementLocation(s.UserID)
+}
+
 // refreshNextRun recomputes next_run_at from now; a one-time schedule whose
 // moment has passed is left without a next run.
 func refreshNextRun(s *models.PartyStatementSchedule) {
-	loc, _ := ConfiguredLocationForUser(s.UserID)
+	loc := statementScheduleLocation(*s)
 	s.NextRunAt = nil
 	if s.IsEnabled {
 		s.NextRunAt = nextStatementRun(*s, time.Now(), loc)
@@ -285,6 +312,8 @@ func refreshNextRun(s *models.PartyStatementSchedule) {
 type partyStatementScheduleView struct {
 	models.PartyStatementSchedule
 	PartyCount int `json:"party_count"`
+	// EffectiveTimezone is the timezone the schedule runs in.
+	EffectiveTimezone string `json:"effective_timezone"`
 	// Warning is set when the schedule was saved paused because the channel
 	// isn't set up yet.
 	Warning string `json:"warning,omitempty"`
@@ -295,7 +324,7 @@ func scheduleView(s models.PartyStatementSchedule) partyStatementScheduleView {
 	if s.PartyIDs != "" {
 		n = len(strings.Split(s.PartyIDs, ","))
 	}
-	return partyStatementScheduleView{PartyStatementSchedule: s, PartyCount: n}
+	return partyStatementScheduleView{PartyStatementSchedule: s, PartyCount: n, EffectiveTimezone: statementScheduleLocation(s).String()}
 }
 
 func ListPartyStatementSchedules(c *gin.Context) {
@@ -521,7 +550,7 @@ func executePartyStatementSchedule(s models.PartyStatementSchedule, at time.Time
 		record("failed", msg)
 		return
 	}
-	loc, _ := ConfiguredLocationForUser(s.UserID)
+	loc := statementScheduleLocation(s)
 	from, to, err := resolveStatementPeriod(s.Period, s.PeriodDays, at.In(loc), s.FromDate, s.ToDate)
 	if err != nil {
 		record("failed", err.Error())
@@ -564,7 +593,9 @@ func StartPartyStatementScheduler() {
 					log.Printf("[party-statement] scheduler panic: %v", r)
 				}
 			}()
-			processDuePartyStatementSchedules(time.Now())
+			now := time.Now()
+			realignPartyStatementSchedules(now)
+			processDuePartyStatementSchedules(now)
 		}
 		tick()
 		ticker := time.NewTicker(time.Minute)
@@ -573,6 +604,46 @@ func StartPartyStatementScheduler() {
 			tick()
 		}
 	}()
+}
+
+// realignPartyStatementSchedules corrects stored run times that no longer match
+// the schedule's send time in its timezone (the store's timezone was changed,
+// or the time was computed on the server clock). Due runs are left alone.
+func realignPartyStatementSchedules(now time.Time) {
+	var rows []models.PartyStatementSchedule
+	if err := utils.DB.Where("is_enabled = ? AND next_run_at > ?", true, now).Find(&rows).Error; err != nil {
+		log.Printf("[party-statement] realign query failed: %v", err)
+		return
+	}
+	for _, s := range rows {
+		loc := statementScheduleLocation(s)
+		stored := *s.NextRunAt
+		next := nextStatementRun(s, now, loc)
+		if next == nil || next.Equal(stored) {
+			continue
+		}
+		// The stored run's correct time already went by and nothing has touched
+		// the schedule since: let it run late rather than skip it.
+		if slot := nextStatementRun(s, stored.Add(-24*time.Hour), loc); slot != nil && !slot.After(now) && s.UpdatedAt.Before(*slot) {
+			continue
+		}
+		err := utils.DB.Transaction(func(tx *gorm.DB) error {
+			res := tx.Model(&models.PartyStatementSchedule{}).
+				Where("id = ? AND is_enabled = ? AND next_run_at = ?", s.ID, true, stored).UpdateColumn("next_run_at", *next)
+			if res.Error != nil || res.RowsAffected == 0 {
+				return res.Error
+			}
+			// Overrides follow only when it is still the same run, not when that
+			// run was already done by hand and the schedule moves on.
+			if gap := next.Sub(stored); gap > -15*time.Hour && gap < 15*time.Hour {
+				return moveStatementRunOverrides(tx, s.ID, statementRunKey(stored), statementRunKey(*next))
+			}
+			return nil
+		})
+		if err != nil {
+			log.Printf("[party-statement] realign schedule %s failed: %v", s.ID, err)
+		}
+	}
 }
 
 // processDuePartyStatementSchedules claims every due schedule and runs each
@@ -589,7 +660,7 @@ func processDuePartyStatementSchedules(now time.Time) {
 		if _, running := partyStatementBulkRuns.LoadOrStore(s.UserID, struct{}{}); running {
 			continue
 		}
-		loc, _ := ConfiguredLocationForUser(s.UserID)
+		loc := statementScheduleLocation(s)
 		runAt := *s.NextRunAt
 		next := nextStatementRun(s, now, loc)
 		updates := map[string]interface{}{"next_run_at": next}

@@ -34,7 +34,7 @@ func upcomingStatementRun(s models.PartyStatementSchedule, now time.Time) *time.
 	if s.IsEnabled && s.NextRunAt != nil {
 		return s.NextRunAt
 	}
-	loc, _ := ConfiguredLocationForUser(s.UserID)
+	loc := statementScheduleLocation(s)
 	return nextStatementRun(s, now, loc)
 }
 
@@ -110,7 +110,7 @@ func resolveUpcomingStatementRun(s models.PartyStatementSchedule) (*statementRun
 	if at == nil {
 		return nil, errors.New("this schedule has no upcoming run. Edit it to pick a new date")
 	}
-	loc, _ := ConfiguredLocationForUser(s.UserID)
+	loc := statementScheduleLocation(s)
 	from, to, err := resolveStatementPeriod(s.Period, s.PeriodDays, at.In(loc), s.FromDate, s.ToDate)
 	if err != nil {
 		return nil, err

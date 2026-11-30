@@ -212,3 +212,84 @@ func TestCreateScheduleWithoutTemplateSavesPaused(t *testing.T) {
 		t.Error("stored schedule should be paused")
 	}
 }
+
+// With no timezone configured, times are IST even on a UTC server, and run
+// times stored on the server clock are corrected.
+func TestRealignStatementSchedules(t *testing.T) {
+	oldLocal := time.Local
+	time.Local = time.UTC
+	defer func() { time.Local = oldLocal }()
+	userID, rahul := seedStatementFixture(t, "http://unused.test")
+	if err := utils.DB.AutoMigrate(&models.PartyStatementSchedule{}, &models.PartyStatementRunOverride{}, &models.DeveloperSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	utils.DB.Model(&models.DeveloperSettings{}).Where("user_id = ?", userID).Update("timezone", "")
+	ist := time.FixedZone("IST", 19800)
+	at := func(d, h, m int) time.Time { return time.Date(2026, 11, d, h, m, 0, 0, ist) }
+	cases := []struct {
+		name                       string
+		stored, touched, now, want time.Time
+	}{
+		{"already run by hand", at(30, 15, 30), at(30, 10, 6), at(30, 11, 0), at(37, 10, 0)},
+		{"slot still ahead", at(30, 15, 30), at(24, 9, 0), at(30, 9, 0), at(30, 10, 0)},
+		{"slot passed unrun", at(30, 15, 30), at(24, 9, 0), at(30, 11, 0), at(30, 15, 30)},
+		{"due is untouched", at(30, 15, 30), at(24, 9, 0), at(30, 16, 0), at(30, 15, 30)},
+		{"correct", at(30, 10, 0), at(24, 9, 0), at(29, 9, 0), at(30, 10, 0)},
+	}
+	for _, c := range cases {
+		stored := c.stored.UTC()
+		s := models.PartyStatementSchedule{ID: uuid.New(), UserID: userID, Name: c.name, IsEnabled: true, Channel: "whatsapp",
+			Frequency: "weekly", Weekday: 1, SendTime: "10:00", Period: "previous_week", NextRunAt: &stored}
+		utils.DB.Create(&s)
+		utils.DB.Model(&s).UpdateColumn("updated_at", c.touched.UTC())
+		ov := models.PartyStatementRunOverride{ID: uuid.New(), UserID: userID, ScheduleID: s.ID, PartyID: rahul.ID, RunKey: statementRunKey(stored), Skip: true}
+		utils.DB.Create(&ov)
+		realignPartyStatementSchedules(c.now.UTC())
+		var got models.PartyStatementSchedule
+		utils.DB.First(&got, "id = ?", s.ID)
+		if got.NextRunAt == nil || !got.NextRunAt.Equal(c.want) {
+			t.Errorf("%s: next = %v, want %v", c.name, got.NextRunAt, c.want)
+		}
+		wantKey := statementRunKey(c.want)
+		if c.name == "already run by hand" {
+			wantKey = statementRunKey(stored)
+		}
+		var gotOv models.PartyStatementRunOverride
+		utils.DB.First(&gotOv, "id = ?", ov.ID)
+		if gotOv.RunKey != wantKey {
+			t.Errorf("%s: override run = %s, want %s", c.name, gotOv.RunKey, wantKey)
+		}
+		utils.DB.Delete(&s)
+	}
+	fresh := models.PartyStatementSchedule{UserID: userID, IsEnabled: true, Frequency: "daily", SendTime: "10:00"}
+	refreshNextRun(&fresh)
+	if got := fresh.NextRunAt.In(ist).Format("15:04"); got != "10:00" {
+		t.Errorf("new schedule runs at %s IST", got)
+	}
+
+	// A schedule's own timezone wins; a later edit that omits it keeps it.
+	in := partyStatementScheduleInput{Frequency: "daily", SendTime: "10:00", Period: "this_month"}
+	apply := func(tz *string) error {
+		in.Timezone = tz
+		return applyScheduleInput(userID, &fresh, in)
+	}
+	dubai, bad, local, none := "Asia/Dubai", "Mars/Base", "Local", ""
+	for _, tz := range []*string{&dubai, nil} {
+		if err := apply(tz); err != nil {
+			t.Fatal(err)
+		}
+		refreshNextRun(&fresh)
+		if got := fresh.NextRunAt.In(ist).Format("15:04"); got != "11:30" {
+			t.Errorf("Dubai schedule runs at %s IST", got)
+		}
+	}
+	if v := scheduleView(fresh); v.EffectiveTimezone != dubai {
+		t.Errorf("effective timezone = %s", v.EffectiveTimezone)
+	}
+	if apply(&bad) == nil || apply(&local) == nil {
+		t.Error("invalid timezone accepted")
+	}
+	if err := apply(&none); err != nil || scheduleView(fresh).EffectiveTimezone != "Asia/Kolkata" {
+		t.Errorf("store timezone not restored: %v", err)
+	}
+}

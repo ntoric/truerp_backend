@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	_ "time/tzdata" // named zones must load even without system zone files
 	"truerp/models"
 	"truerp/utils"
 
@@ -87,6 +88,6 @@ var CommonTimezones = []string{
 	"Asia/Seoul",
 	"Australia/Perth",
 	"Australia/Sydney",
-	"Auckland",
+	"Pacific/Auckland",
 	"Pacific/Fiji",
 }

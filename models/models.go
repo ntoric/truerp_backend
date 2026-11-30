@@ -3521,7 +3521,7 @@ type PartyStatementExclusion struct {
 }
 
 // PartyStatementSchedule sends party balance statements automatically: once
-// at a date, or daily / weekly / monthly at SendTime in the store's timezone.
+// at a date, or daily / weekly / monthly at SendTime in Timezone (default: the store's).
 // The statement period is a preset resolved relative to each run (e.g.
 // previous_month on the 1st). Recipients are fixed PartyIDs or, when empty,
 // every party matching the filters at run time.
@@ -3536,7 +3536,8 @@ type PartyStatementSchedule struct {
 	RunDate    string `json:"run_date"`                         // once: YYYY-MM-DD
 	Weekday    int    `json:"weekday"`                          // weekly: 0=Sunday … 6=Saturday
 	DayOfMonth int    `json:"day_of_month"`                     // monthly: 1–28, 0 = last day
-	SendTime   string `json:"send_time" gorm:"default:'10:00'"` // HH:MM (24h, store timezone)
+	SendTime   string `json:"send_time" gorm:"default:'10:00'"` // HH:MM (24h, in Timezone)
+	Timezone   string `json:"timezone" gorm:"default:''"`       // IANA name; empty = store timezone
 
 	Period     string `json:"period"`      // statement period preset, or custom (once only)
 	PeriodDays int    `json:"period_days"` // N for last_n_days
