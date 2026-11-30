@@ -1178,12 +1178,16 @@ func GetBusinessUsers(c *gin.Context) {
 	for _, u := range users {
 		userIDs = append(userIDs, u.ID)
 	}
-	roleRows := customRolesByUser(utils.DB, userIDs...)
+	customByUser, err := customRolesByUser(utils.DB, userIDs...)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch user roles"})
+		return
+	}
 
 	out := make([]gin.H, 0, len(users))
 	for _, u := range users {
 		resp := storeUserResponse(u)
-		addCustomRole(resp, roleRows, u.ID)
+		addUserRoles(resp, u, customByUser[u.ID])
 		if u.StoreID != nil {
 			if name, ok := storeNames[*u.StoreID]; ok {
 				resp["store_name"] = name
@@ -1216,23 +1220,26 @@ func CreateBusinessUser(c *gin.Context) {
 		Role     string   `json:"role"`
 		StoreID  *string  `json:"store_id"`
 		StoreIDs []string `json:"store_ids"`
-		// CustomRoleID assigns a super-admin-created role; Role is then ignored.
-		CustomRoleID string `json:"custom_role_id"`
+		// Roles and CustomRoleIDs assign any number of roles; when either is
+		// sent, Role is ignored.
+		Roles         []string `json:"roles"`
+		CustomRoleIDs []string `json:"custom_role_ids"`
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request data", "fields": gin.H{"_form": "Invalid request data"}})
 		return
 	}
 
-	var customRole *models.Role
-	if strings.TrimSpace(input.CustomRoleID) != "" {
-		customRole, err = findAssignableCustomRole(utils.DB, actor, input.CustomRoleID)
+	var roleAssignment *roleSet
+	if input.Roles != nil || input.CustomRoleIDs != nil {
+		set, err := resolveRoleSet(utils.DB, actor, input.Roles, input.CustomRoleIDs, roleSet{})
 		if err != nil {
 			status, msg := roleErrorStatus(err)
 			c.JSON(status, gin.H{"error": msg, "fields": gin.H{"role": msg}})
 			return
 		}
-		input.Role = customRoleBase
+		roleAssignment = &set
+		input.Role = set.primary()
 	}
 
 	form, fieldErrs := utils.ValidateStoreUserForm(utils.StoreUserFormInput{
@@ -1334,12 +1341,15 @@ func CreateBusinessUser(c *gin.Context) {
 		IsActive: true,
 	}
 
+	if roleAssignment != nil {
+		newUser.BuiltinRoles = roleAssignment.builtinColumn()
+	}
 	err = utils.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&newUser).Error; err != nil {
 			return err
 		}
-		if customRole != nil {
-			return setCustomRole(tx, newUser.ID, customRole)
+		if roleAssignment != nil {
+			return setCustomRoles(tx, newUser.ID, roleAssignment.custom)
 		}
 		return nil
 	})
@@ -1370,7 +1380,7 @@ func CreateBusinessUser(c *gin.Context) {
 	)
 
 	resp := storeUserResponse(newUser)
-	addCustomRole(resp, customRolesByUser(utils.DB, newUser.ID), newUser.ID)
+	addRolesFor(resp, newUser)
 	c.JSON(http.StatusCreated, resp)
 }
 

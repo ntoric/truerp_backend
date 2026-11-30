@@ -15,7 +15,7 @@ import (
 
 func TestCustomRoles(t *testing.T) {
 	db := openUserStoresTestDB(t)
-	if err := db.AutoMigrate(&models.Role{}, &models.Permission{}, &models.UserRole{}, &models.AuditLog{}); err != nil {
+	if err := db.AutoMigrate(&models.Role{}, &models.Permission{}, &models.UserRole{}, &models.AuditLog{}, &models.Business{}); err != nil {
 		t.Fatal(err)
 	}
 	gin.SetMode(gin.TestMode)
@@ -69,28 +69,71 @@ func TestCustomRoles(t *testing.T) {
 
 	// Assign on create; a store admin can't, and built-ins aren't assignable this way.
 	newUser := gin.H{"name": "Ravi Kumar", "email": "ravi@example.com", "password": "Secret123!", "phone": "9876543210",
-		"custom_role_id": role.ID, "store_id": storeA.ID}
+		"custom_role_ids": []uuid.UUID{role.ID}, "store_id": storeA.ID}
 	call(CreateBusinessUser, admin, storeA, "", newUser, 403)
-	var u struct {
-		ID             string `json:"id"`
-		Role           string `json:"role"`
-		CustomRoleName string `json:"custom_role_name"`
+	type userResp struct {
+		ID          string          `json:"id"`
+		Role        string          `json:"role"`
+		Roles       []string        `json:"roles"`
+		CustomRoles []customRoleRef `json:"custom_roles"`
 	}
+	var u userResp
 	json.Unmarshal(call(CreateBusinessUser, super, storeA, "", newUser, 201), &u)
-	if u.Role != "staff" || u.CustomRoleName != "Keeper" {
+	if u.Role != "staff" || len(u.Roles) != 0 || len(u.CustomRoles) != 1 || u.CustomRoles[0].Name != "Keeper" {
 		t.Fatalf("created user = %+v", u)
 	}
 	var builtIn models.Role
 	db.First(&builtIn, "user_id = ? AND system_key = 'super_admin'", storeA.OwnerUserID)
-	call(UpdateBusinessUser, super, storeA, u.ID, gin.H{"custom_role_id": builtIn.ID}, 400)
-	call(UpdateBusinessUser, super, storeA, super.ID.String(), gin.H{"custom_role_id": role.ID}, 403)
+
+	// Several roles at once: the most privileged built-in becomes users.role.
+	var second models.Role
+	json.Unmarshal(call(CreateRole, super, storeA, "", gin.H{"name": "Auditor"}, 201), &second)
+	update := func(actor models.User, body gin.H, want int) userResp {
+		t.Helper()
+		var r userResp
+		json.Unmarshal(call(UpdateBusinessUser, actor, storeA, u.ID, body, want), &r)
+		return r
+	}
+	check := func(r userResp, role string, builtin, custom int) {
+		t.Helper()
+		if r.Role != role || len(r.Roles) != builtin || len(r.CustomRoles) != custom {
+			t.Fatalf("user = %+v, want %s with %d built-in and %d custom", r, role, builtin, custom)
+		}
+	}
+	both := []uuid.UUID{role.ID, second.ID, role.ID}
+	check(update(super, gin.H{"roles": []string{"staff", "manager", "accountant"}, "custom_role_ids": both}, 200), "manager", 3, 2)
+	// Sending one list leaves the other alone.
+	check(update(super, gin.H{"roles": []string{"staff", "accountant"}}, 200), "accountant", 2, 2)
+	check(update(super, gin.H{"custom_role_ids": []uuid.UUID{role.ID}}, 200), "accountant", 2, 1)
+	// "Staff plus custom" is distinct from "custom only".
+	check(update(super, gin.H{"roles": []string{"staff"}}, 200), "staff", 1, 1)
+	check(update(super, gin.H{"roles": []string{}}, 200), "staff", 0, 1)
+
+	// Store admins keep roles they can't assign, but can't add them.
+	update(super, gin.H{"roles": []string{"accountant"}}, 200)
+	check(update(admin, gin.H{"roles": []string{"accountant", "staff"}, "custom_role_ids": []uuid.UUID{role.ID}}, 200), "accountant", 2, 1)
+	update(admin, gin.H{"roles": []string{"manager"}}, 403)
+	update(admin, gin.H{"custom_role_ids": []uuid.UUID{second.ID}}, 403)
+
+	// Invalid sets and protected accounts.
+	update(super, gin.H{"roles": []string{}, "custom_role_ids": []string{}}, 400)
+	update(super, gin.H{"roles": []string{"super_admin"}}, 400)
+	update(super, gin.H{"custom_role_ids": []uuid.UUID{builtIn.ID}}, 400)
+	call(UpdateBusinessUser, super, storeA, super.ID.String(), gin.H{"roles": []string{"staff"}}, 403)
+
+	// Profile exposes every role.
+	var target models.User
+	db.First(&target, "id = ?", u.ID)
+	var profile userResp
+	json.Unmarshal(call(GetProfile, target, storeA, "", nil, 200), &profile)
+	check(profile, "accountant", 2, 1)
 
 	// Unrelated edits keep the role, and it can't be deleted while in use.
 	call(UpdateBusinessUser, super, storeA, u.ID, gin.H{"name": "Ravi K"}, 200)
 	call(DeleteRole, super, storeA, role.ID.String(), nil, 409)
 
 	// Switching to a built-in role releases it.
-	call(UpdateBusinessUser, super, storeA, u.ID, gin.H{"role": "accountant"}, 200)
+	check(update(super, gin.H{"role": "manager"}, 200), "manager", 1, 0)
 	call(DeleteRole, super, storeA, role.ID.String(), nil, 200)
 	call(DeleteRole, super, storeA, builtIn.ID.String(), nil, 400)
 }

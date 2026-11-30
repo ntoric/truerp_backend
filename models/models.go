@@ -118,12 +118,16 @@ func (ft *FlexibleTime) Ptr() *time.Time {
 }
 
 type User struct {
-	ID                     uuid.UUID      `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
-	Name                   string         `json:"name" gorm:"not null"`
-	Email                  string         `json:"email" gorm:"unique;not null"`
-	Password               string         `json:"-" gorm:"not null"`
-	Phone                  string         `json:"phone"`
-	Role                   string         `json:"role" gorm:"default:'owner'"`
+	ID       uuid.UUID `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
+	Name     string    `json:"name" gorm:"not null"`
+	Email    string    `json:"email" gorm:"unique;not null"`
+	Password string    `json:"-" gorm:"not null"`
+	Phone    string    `json:"phone"`
+	Role     string    `json:"role" gorm:"default:'owner'"`
+	// BuiltinRoles is the comma-separated set of built-in roles held; Role is
+	// the most privileged of them. Empty means just Role, or, when the user has
+	// custom roles (user_roles), custom roles only.
+	BuiltinRoles           string         `json:"-" gorm:"default:''"`
 	StoreID                *uuid.UUID     `json:"store_id,omitempty" gorm:"type:uuid;index"`
 	Store                  *Store         `json:"store,omitempty" gorm:"foreignKey:StoreID"`
 	IsStoreOwner           bool           `json:"is_store_owner" gorm:"default:false"`

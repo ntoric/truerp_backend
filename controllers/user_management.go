@@ -196,9 +196,10 @@ func UpdateBusinessUser(c *gin.Context) {
 		Password string    `json:"password"`
 		StoreID  *string   `json:"store_id"`
 		StoreIDs *[]string `json:"store_ids"`
-		// CustomRoleID assigns a super-admin-created role; Role is then ignored.
-		// Sending Role alone removes any custom role.
-		CustomRoleID string `json:"custom_role_id"`
+		// Roles and CustomRoleIDs replace all of the user's roles; when either
+		// is sent, Role is ignored. Role alone leaves the user with only that.
+		Roles         *[]string `json:"roles"`
+		CustomRoleIDs *[]string `json:"custom_role_ids"`
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -212,19 +213,37 @@ func UpdateBusinessUser(c *gin.Context) {
 	if input.Phone != "" {
 		updates["phone"] = input.Phone
 	}
-	var customRole *models.Role
-	if strings.TrimSpace(input.CustomRoleID) != "" {
+	var customIDs []uuid.UUID
+	if input.Roles != nil || input.CustomRoleIDs != nil {
 		if isProtectedRole(target.Role) || target.IsStoreOwner {
 			c.JSON(http.StatusForbidden, gin.H{"error": "Cannot change role of super admin accounts"})
 			return
 		}
-		customRole, err = findAssignableCustomRole(utils.DB, actor, input.CustomRoleID)
+		held, err := heldRoles(utils.DB, target)
+		var set roleSet
+		if err == nil {
+			// A list that wasn't sent stays as it is.
+			builtin := held.builtin
+			if input.Roles != nil {
+				builtin = *input.Roles
+			}
+			custom := make([]string, 0, len(held.custom))
+			for _, id := range held.custom {
+				custom = append(custom, id.String())
+			}
+			if input.CustomRoleIDs != nil {
+				custom = *input.CustomRoleIDs
+			}
+			set, err = resolveRoleSet(utils.DB, actor, builtin, custom, held)
+		}
 		if err != nil {
 			status, msg := roleErrorStatus(err)
 			c.JSON(status, gin.H{"error": msg})
 			return
 		}
-		updates["role"] = customRoleBase
+		customIDs = set.custom
+		updates["role"] = set.primary()
+		updates["builtin_roles"] = set.builtinColumn()
 	} else if input.Role != "" {
 		role, ok := normalizeAllowedRole(input.Role)
 		if !ok {
@@ -244,6 +263,7 @@ func UpdateBusinessUser(c *gin.Context) {
 			return
 		}
 		updates["role"] = role
+		updates["builtin_roles"] = ""
 	}
 	if input.IsActive != nil {
 		if isProtectedRole(target.Role) {
@@ -351,7 +371,7 @@ func UpdateBusinessUser(c *gin.Context) {
 			}
 		}
 		if _, roleChanged := updates["role"]; roleChanged {
-			if err := setCustomRole(tx, target.ID, customRole); err != nil {
+			if err := setCustomRoles(tx, target.ID, customIDs); err != nil {
 				return err
 			}
 		}
@@ -391,7 +411,7 @@ func UpdateBusinessUser(c *gin.Context) {
 	)
 
 	resp := userPublicResponse(target)
-	addCustomRole(resp, customRolesByUser(utils.DB, target.ID), target.ID)
+	addRolesFor(resp, target)
 	c.JSON(http.StatusOK, resp)
 }
 

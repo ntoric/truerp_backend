@@ -525,6 +525,7 @@ func Login(c *gin.Context) {
 			"must_change_password": user.MustChangePassword,
 		},
 	}
+	addRolesFor(resp["user"].(gin.H), user)
 	if user.MustChangePassword {
 		resp["requires_password_change"] = true
 	}
@@ -569,6 +570,7 @@ func GetProfile(c *gin.Context) {
 		"must_change_password": user.MustChangePassword,
 		"business":             user.Business,
 	}
+	addRolesFor(resp, user)
 
 	if storeID, ok := currentStoreID(c); ok {
 		if store, err := utils.FindStoreByID(utils.DB, storeID); err == nil {

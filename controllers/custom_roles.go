@@ -92,66 +92,171 @@ func loadPermissions(db *gorm.DB, ids []uuid.UUID) ([]models.Permission, error) 
 	return perms, nil
 }
 
-// findAssignableCustomRole resolves a custom_role_id sent by actor.
-func findAssignableCustomRole(db *gorm.DB, actor models.User, raw string) (*models.Role, error) {
-	if !utils.IsSuperAdminRole(actor.Role) {
-		return nil, &roleError{http.StatusForbidden, "Only super admins can assign custom roles"}
-	}
-	id, err := uuid.Parse(strings.TrimSpace(raw))
-	if err != nil {
-		return nil, &roleError{http.StatusBadRequest, "Invalid role"}
-	}
-	var role models.Role
-	err = customRoles(db).Where("id = ? AND is_active = ?", id, true).First(&role).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, &roleError{http.StatusBadRequest, "Role not found or inactive"}
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &role, nil
+// builtinRoleRank lists assignable built-in roles, most privileged first.
+var builtinRoleRank = []string{
+	utils.RoleKeyAdmin, utils.RoleKeyManager, utils.RoleKeyAccountant, utils.RoleKeyStaff,
 }
 
-// setCustomRole replaces the user's custom role; nil removes it.
-func setCustomRole(tx *gorm.DB, userID uuid.UUID, role *models.Role) error {
+// customRoleRef is a custom role as shown on a user.
+type customRoleRef struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+// roleSet is everything assigned to one user.
+type roleSet struct {
+	builtin []string // in builtinRoleRank order
+	custom  []uuid.UUID
+}
+
+// primary is the users.role value: the most privileged built-in role.
+func (r roleSet) primary() string {
+	if len(r.builtin) == 0 {
+		return customRoleBase
+	}
+	return r.builtin[0]
+}
+
+func (r roleSet) builtinColumn() string { return strings.Join(r.builtin, ",") }
+
+// userBuiltinRoles returns the built-in roles a user holds.
+func userBuiltinRoles(u models.User, hasCustom bool) []string {
+	if u.BuiltinRoles != "" && !isProtectedRole(u.Role) {
+		return strings.Split(u.BuiltinRoles, ",")
+	}
+	if hasCustom && u.Role == customRoleBase {
+		return []string{}
+	}
+	return []string{u.Role}
+}
+
+// resolveRoleSet validates the roles actor wants to give. Roles in held may
+// always be kept; newly added ones must be assignable by the actor.
+func resolveRoleSet(db *gorm.DB, actor models.User, builtin, customIDs []string, held roleSet) (roleSet, error) {
+	var out roleSet
+	superAdmin := utils.IsSuperAdminRole(actor.Role)
+
+	heldBuiltin := map[string]bool{}
+	for _, k := range held.builtin {
+		heldBuiltin[k] = true
+	}
+	want := map[string]bool{}
+	for _, raw := range builtin {
+		want[strings.ToLower(strings.TrimSpace(raw))] = true
+	}
+	for _, k := range builtinRoleRank {
+		if !want[k] {
+			continue
+		}
+		delete(want, k)
+		if !superAdmin && !heldBuiltin[k] && !isStoreAdminAssignableRole(k) {
+			return out, &roleError{http.StatusForbidden, "Store admins can only assign admin or staff roles"}
+		}
+		out.builtin = append(out.builtin, k)
+	}
+	if len(want) > 0 {
+		return out, &roleError{http.StatusBadRequest, "Invalid role"}
+	}
+
+	heldCustom := map[uuid.UUID]bool{}
+	for _, id := range held.custom {
+		heldCustom[id] = true
+	}
+	seen := map[uuid.UUID]bool{}
+	for _, raw := range customIDs {
+		id, err := uuid.Parse(strings.TrimSpace(raw))
+		if err != nil {
+			return out, &roleError{http.StatusBadRequest, "Invalid role"}
+		}
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		if !heldCustom[id] {
+			if !superAdmin {
+				return out, &roleError{http.StatusForbidden, "Only super admins can assign custom roles"}
+			}
+			var count int64
+			if err := customRoles(db).Where("id = ? AND is_active = ?", id, true).Count(&count).Error; err != nil {
+				return out, err
+			}
+			if count == 0 {
+				return out, &roleError{http.StatusBadRequest, "Role not found or inactive"}
+			}
+		}
+		out.custom = append(out.custom, id)
+	}
+
+	if len(out.builtin) == 0 && len(out.custom) == 0 {
+		return out, &roleError{http.StatusBadRequest, "Select at least one role"}
+	}
+	return out, nil
+}
+
+// setCustomRoles replaces the user's custom roles.
+func setCustomRoles(tx *gorm.DB, userID uuid.UUID, roleIDs []uuid.UUID) error {
 	if err := tx.Where("user_id = ?", userID).Delete(&models.UserRole{}).Error; err != nil {
 		return err
 	}
-	if role == nil {
-		return nil
+	for _, id := range roleIDs {
+		if err := tx.Omit("Role").Create(&models.UserRole{ID: uuid.New(), UserID: userID, RoleID: id}).Error; err != nil {
+			return err
+		}
 	}
-	return tx.Omit("Role").Create(&models.UserRole{ID: uuid.New(), UserID: userID, RoleID: role.ID}).Error
+	return nil
 }
 
-type customRoleRow struct {
-	UserID uuid.UUID
-	RoleID uuid.UUID
-	Name   string
-}
-
-// customRolesByUser maps user ids to their (non-deleted) custom role.
-func customRolesByUser(db *gorm.DB, userIDs ...uuid.UUID) map[uuid.UUID]customRoleRow {
-	out := map[uuid.UUID]customRoleRow{}
+// customRolesByUser maps user ids to their (non-deleted) custom roles.
+func customRolesByUser(db *gorm.DB, userIDs ...uuid.UUID) (map[uuid.UUID][]customRoleRef, error) {
+	out := map[uuid.UUID][]customRoleRef{}
 	if len(userIDs) == 0 {
-		return out
+		return out, nil
 	}
-	var rows []customRoleRow
-	db.Table("user_roles").
+	var rows []struct {
+		UserID uuid.UUID
+		RoleID uuid.UUID
+		Name   string
+	}
+	err := db.Table("user_roles").
 		Select("user_roles.user_id, user_roles.role_id, roles.name").
 		Joins("JOIN roles ON roles.id = user_roles.role_id AND roles.deleted_at IS NULL").
 		Where("user_roles.user_id IN ?", userIDs).
-		Scan(&rows)
+		Order("roles.name").
+		Scan(&rows).Error
 	for _, r := range rows {
-		out[r.UserID] = r
+		out[r.UserID] = append(out[r.UserID], customRoleRef{ID: r.RoleID, Name: r.Name})
 	}
-	return out
+	return out, err
 }
 
-func addCustomRole(resp map[string]interface{}, rows map[uuid.UUID]customRoleRow, userID uuid.UUID) {
-	if r, ok := rows[userID]; ok {
-		resp["custom_role_id"] = r.RoleID
-		resp["custom_role_name"] = r.Name
+// heldRoles loads everything currently assigned to a user.
+func heldRoles(db *gorm.DB, u models.User) (roleSet, error) {
+	byUser, err := customRolesByUser(db, u.ID)
+	if err != nil {
+		return roleSet{}, err
 	}
+	refs := byUser[u.ID]
+	set := roleSet{builtin: userBuiltinRoles(u, len(refs) > 0)}
+	for _, r := range refs {
+		set.custom = append(set.custom, r.ID)
+	}
+	return set, nil
+}
+
+// addUserRoles puts every role of the user in an API response.
+func addUserRoles(resp map[string]interface{}, u models.User, refs []customRoleRef) {
+	if refs == nil {
+		refs = []customRoleRef{}
+	}
+	resp["roles"] = userBuiltinRoles(u, len(refs) > 0)
+	resp["custom_roles"] = refs
+}
+
+// addRolesFor is addUserRoles for a single user. A failed lookup only drops
+// the custom roles from the response.
+func addRolesFor(resp map[string]interface{}, u models.User) {
+	refs, _ := customRolesByUser(utils.DB, u.ID)
+	addUserRoles(resp, u, refs[u.ID])
 }
 
 // countRoleUsers counts existing users who hold the role.
