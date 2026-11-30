@@ -236,6 +236,16 @@ var defaultRoleTemplates = []roleTemplate{
 	{RoleKeyStaff, "Staff", "Counter billing: create invoices and estimates, take payments, use POS, add customers."},
 }
 
+// ReservedRoleNames lists built-in role names in lower case. Custom roles can't
+// use them: EnsureDefaultRoles would adopt such a role as the built-in one.
+func ReservedRoleNames() []string {
+	names := make([]string, 0, len(defaultRoleTemplates)+1)
+	for _, t := range defaultRoleTemplates {
+		names = append(names, strings.ToLower(t.Name))
+	}
+	return append(names, "owner")
+}
+
 func templateHas(def permDef, roleKey string) bool {
 	if roleKey == RoleKeySuperAdmin {
 		return true

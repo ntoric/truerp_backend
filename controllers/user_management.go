@@ -196,6 +196,9 @@ func UpdateBusinessUser(c *gin.Context) {
 		Password string    `json:"password"`
 		StoreID  *string   `json:"store_id"`
 		StoreIDs *[]string `json:"store_ids"`
+		// CustomRoleID assigns a super-admin-created role; Role is then ignored.
+		// Sending Role alone removes any custom role.
+		CustomRoleID string `json:"custom_role_id"`
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -209,7 +212,20 @@ func UpdateBusinessUser(c *gin.Context) {
 	if input.Phone != "" {
 		updates["phone"] = input.Phone
 	}
-	if input.Role != "" {
+	var customRole *models.Role
+	if strings.TrimSpace(input.CustomRoleID) != "" {
+		if isProtectedRole(target.Role) || target.IsStoreOwner {
+			c.JSON(http.StatusForbidden, gin.H{"error": "Cannot change role of super admin accounts"})
+			return
+		}
+		customRole, err = findAssignableCustomRole(utils.DB, actor, input.CustomRoleID)
+		if err != nil {
+			status, msg := roleErrorStatus(err)
+			c.JSON(status, gin.H{"error": msg})
+			return
+		}
+		updates["role"] = customRoleBase
+	} else if input.Role != "" {
 		role, ok := normalizeAllowedRole(input.Role)
 		if !ok {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid role"})
@@ -334,6 +350,11 @@ func UpdateBusinessUser(c *gin.Context) {
 				return err
 			}
 		}
+		if _, roleChanged := updates["role"]; roleChanged {
+			if err := setCustomRole(tx, target.ID, customRole); err != nil {
+				return err
+			}
+		}
 		if input.StoreIDs != nil {
 			if err := utils.ReplaceExtraStoreAssignments(tx, target.ID, newExtraIDs); err != nil {
 				return err
@@ -369,7 +390,9 @@ func UpdateBusinessUser(c *gin.Context) {
 		"",
 	)
 
-	c.JSON(http.StatusOK, userPublicResponse(target))
+	resp := userPublicResponse(target)
+	addCustomRole(resp, customRolesByUser(utils.DB, target.ID), target.ID)
+	c.JSON(http.StatusOK, resp)
 }
 
 func GetActivityLogs(c *gin.Context) {

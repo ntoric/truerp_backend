@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
 )
 
 // Invoice Settings Controllers
@@ -1173,9 +1174,16 @@ func GetBusinessUsers(c *gin.Context) {
 		storeNames[s.ID] = s.Name
 	}
 
+	userIDs := make([]uuid.UUID, 0, len(users))
+	for _, u := range users {
+		userIDs = append(userIDs, u.ID)
+	}
+	roleRows := customRolesByUser(utils.DB, userIDs...)
+
 	out := make([]gin.H, 0, len(users))
 	for _, u := range users {
 		resp := storeUserResponse(u)
+		addCustomRole(resp, roleRows, u.ID)
 		if u.StoreID != nil {
 			if name, ok := storeNames[*u.StoreID]; ok {
 				resp["store_name"] = name
@@ -1208,10 +1216,23 @@ func CreateBusinessUser(c *gin.Context) {
 		Role     string   `json:"role"`
 		StoreID  *string  `json:"store_id"`
 		StoreIDs []string `json:"store_ids"`
+		// CustomRoleID assigns a super-admin-created role; Role is then ignored.
+		CustomRoleID string `json:"custom_role_id"`
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request data", "fields": gin.H{"_form": "Invalid request data"}})
 		return
+	}
+
+	var customRole *models.Role
+	if strings.TrimSpace(input.CustomRoleID) != "" {
+		customRole, err = findAssignableCustomRole(utils.DB, actor, input.CustomRoleID)
+		if err != nil {
+			status, msg := roleErrorStatus(err)
+			c.JSON(status, gin.H{"error": msg, "fields": gin.H{"role": msg}})
+			return
+		}
+		input.Role = customRoleBase
 	}
 
 	form, fieldErrs := utils.ValidateStoreUserForm(utils.StoreUserFormInput{
@@ -1313,7 +1334,16 @@ func CreateBusinessUser(c *gin.Context) {
 		IsActive: true,
 	}
 
-	if err := utils.DB.Create(&newUser).Error; err != nil {
+	err = utils.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&newUser).Error; err != nil {
+			return err
+		}
+		if customRole != nil {
+			return setCustomRole(tx, newUser.ID, customRole)
+		}
+		return nil
+	})
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create user"})
 		return
 	}
@@ -1339,7 +1369,9 @@ func CreateBusinessUser(c *gin.Context) {
 		"",
 	)
 
-	c.JSON(http.StatusCreated, storeUserResponse(newUser))
+	resp := storeUserResponse(newUser)
+	addCustomRole(resp, customRolesByUser(utils.DB, newUser.ID), newUser.ID)
+	c.JSON(http.StatusCreated, resp)
 }
 
 // Delete Business User
