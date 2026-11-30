@@ -143,9 +143,11 @@ func loadProfitLossReport(userID uuid.UUID, period, anchorDate, startDate, endDa
 	report.OtherIncome, report.OtherIncomeLines = loadPLLedgerLines(
 		userID, "income", []string{acCodeSales}, nil, false, start, end)
 	// Expense-module and payroll postings are excluded because the Expenses
-	// section below already counts them from the expenses table.
+	// section below already counts them from the expenses table. cash_reduce
+	// postings come only from unlinked cash & bank transactions ("Reduce
+	// Money"), which are cash movements with no expense document behind them.
 	report.IndirectExpenses, report.IndirectExpenseLines = loadPLLedgerLines(
-		userID, "expense", []string{acCodePurchase}, []string{"expense", "payroll"}, true, start, end)
+		userID, "expense", []string{acCodePurchase}, []string{"expense", "payroll", "cash_reduce"}, true, start, end)
 
 	report.NetProfit = report.GrossProfit +
 		report.OtherIncome.TotalAmount -

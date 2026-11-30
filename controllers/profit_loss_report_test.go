@@ -173,7 +173,7 @@ func TestLoadProfitLossReport(t *testing.T) {
 	mkLedger(salesAcc.ID, "invoice", 0, 10000, day(2026, 1, 15))           // excluded: sales account
 	mkLedger(purchAcc.ID, "purchase_bill", 4000, 0, day(2026, 1, 11))     // excluded: purchases account
 	mkLedger(genExpAcc.ID, "expense", 800, 0, day(2026, 1, 14))           // excluded: expense-module posting
-	mkLedger(genExpAcc.ID, "cash_reduce", 150, 0, day(2026, 1, 22))       // indirect expense
+	mkLedger(genExpAcc.ID, "cash_reduce", 150, 0, day(2026, 1, 22))       // excluded: unlinked cash transaction
 	mkLedger(interestAcc.ID, "journal_entry", 0, 2000, day(2026, 1, 25))  // other income
 	mkLedger(rentAcc.ID, "journal_entry", 700, 0, day(2026, 1, 26))       // indirect expense
 	mkLedger(payrollAcc.ID, "payroll", 3000, 0, day(2026, 1, 28))         // payroll → indirect expense
@@ -211,20 +211,21 @@ func TestLoadProfitLossReport(t *testing.T) {
 	if got := report.OtherIncome.TotalAmount; got != 2000 {
 		t.Fatalf("other income = %v, want 2000", got)
 	}
-	// Indirect = cash_reduce 150 + journal rent 700; 'expense' and 'payroll'
-	// postings are excluded because the Expenses section counts them.
-	if got := report.IndirectExpenses.TotalAmount; got != 850 {
-		t.Fatalf("indirect expenses = %v, want 850", got)
+	// Indirect = journal rent 700; 'expense' and 'payroll' postings are excluded
+	// because the Expenses section counts them, and 'cash_reduce' because it
+	// comes from unlinked cash transactions.
+	if got := report.IndirectExpenses.TotalAmount; got != 700 {
+		t.Fatalf("indirect expenses = %v, want 700", got)
 	}
 	if got := report.Expenses.TotalAmount; got != 800 {
 		t.Fatalf("expenses = %v, want 800", got)
 	}
-	// Net = 6500 + 2000 − 850 indirect − 800 expenses
-	if got := report.NetProfit; got != 6850 {
-		t.Fatalf("net profit = %v, want 6850", got)
+	// Net = 6500 + 2000 − 700 indirect − 800 expenses
+	if got := report.NetProfit; got != 7000 {
+		t.Fatalf("net profit = %v, want 7000", got)
 	}
-	if len(report.IndirectExpenseLines) != 2 {
-		t.Fatalf("indirect expense lines = %d, want 2", len(report.IndirectExpenseLines))
+	if len(report.IndirectExpenseLines) != 1 {
+		t.Fatalf("indirect expense lines = %d, want 1", len(report.IndirectExpenseLines))
 	}
 	if len(report.OtherIncomeLines) != 1 {
 		t.Fatalf("other income lines = %d, want 1", len(report.OtherIncomeLines))

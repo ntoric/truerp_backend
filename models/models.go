@@ -603,7 +603,8 @@ type ProfitLossReport struct {
 	OtherIncome DailyReportMetric `json:"other_income"`
 	// IndirectExpenses is net debits to expense GL accounts other than
 	// Purchases, excluding postings already covered by the Expense module
-	// and payroll (which create Expense records).
+	// and payroll (which create Expense records), and unlinked cash & bank
+	// transactions.
 	IndirectExpenses DailyReportMetric `json:"indirect_expenses"`
 	// Expenses is the Expense module total recorded in the period.
 	Expenses DailyReportMetric `json:"expenses"`
