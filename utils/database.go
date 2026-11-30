@@ -219,6 +219,7 @@ func allApplicationModels() []interface{} {
 		&models.PartyStatementLog{},
 		&models.PartyStatementSchedule{},
 		&models.PartyStatementExclusion{},
+		&models.PartyStatementRunOverride{},
 		&models.IPRestriction{},
 		&models.DataBackup{},
 		&models.GDPRRequest{},

@@ -529,6 +529,8 @@ func SendPartyStatementsBulk(c *gin.Context) {
 
 type partyStatementBatchResult struct {
 	Total, Sent, Failed, Skipped, ZeroBalance, Excluded int
+	// Held back for this run only, from the schedule's next-run screen.
+	HeldBack int
 }
 
 func (r partyStatementBatchResult) summary() string {
@@ -545,19 +547,33 @@ func (r partyStatementBatchResult) summary() string {
 	if r.Excluded > 0 {
 		s += fmt.Sprintf(", %d excluded", r.Excluded)
 	}
+	if r.HeldBack > 0 {
+		s += fmt.Sprintf(", %d skipped for this run", r.HeldBack)
+	}
 	return s + fmt.Sprintf(" of %d parties", r.Total)
 }
 
 // runPartyStatementBatch sends statements to each party in turn, pausing
 // between sends so the gateway doesn't rate-limit the run.
 func runPartyStatementBatch(userID uuid.UUID, ids []uuid.UUID, channel, from, to, trigger string, skipZero bool) partyStatementBatchResult {
+	return runPartyStatementBatchWith(userID, ids, channel, from, to, trigger, skipZero, nil)
+}
+
+// runPartyStatementBatchWith also applies one run's per-party overrides.
+func runPartyStatementBatchWith(userID uuid.UUID, ids []uuid.UUID, channel, from, to, trigger string, skipZero bool,
+	overrides map[uuid.UUID]*models.PartyStatementRunOverride) partyStatementBatchResult {
 	res := partyStatementBatchResult{Total: len(ids)}
 	ids, res.Excluded = withoutExcludedStatementParties(userID, ids)
 	for i, id := range ids {
+		ov := overrides[id]
+		if ov != nil && ov.Skip {
+			res.HeldBack++
+			continue
+		}
 		if i > 0 {
 			time.Sleep(partyStatementBulkDelay)
 		}
-		entry, err := sendPartyStatement(userID, id, channel, from, to, trigger, "", skipZero)
+		entry, err := sendPartyStatementWith(userID, id, channel, from, to, trigger, overrideRecipient(ov, channel), skipZero, ov)
 		switch {
 		case entry == nil:
 			res.ZeroBalance++
@@ -623,10 +639,16 @@ func GetPartyStatementPDF(c *gin.Context) {
 }
 
 func renderPartyStatementPDF(userID, partyID uuid.UUID, from, to string) ([]byte, *PartyLedger, error) {
+	return renderPartyStatementPDFWith(userID, partyID, from, to, nil)
+}
+
+func renderPartyStatementPDFWith(userID, partyID uuid.UUID, from, to string, ov *models.PartyStatementRunOverride) ([]byte, *PartyLedger, error) {
+	from, to = overridePeriod(ov, from, to)
 	ledger, err := loadPartyLedger(userID, partyID, from, to)
 	if err != nil {
 		return nil, nil, err
 	}
+	applyStatementOverride(&ledger.Party, ov)
 	business := resolveSellerBusiness(userID, nil)
 	loc, _ := ConfiguredLocationForUser(userID)
 	pdfBytes, err := buildPartyStatementPDF(ledger, &business, loc)
@@ -665,6 +687,13 @@ func partyStatementChannelReadyError(userID uuid.UUID, channel string) string {
 // row. With skipZero, a party whose balance at the end of the period is zero
 // is skipped and (nil, nil) returned without logging.
 func sendPartyStatement(userID, partyID uuid.UUID, channel, from, to, trigger, recipient string, skipZero bool) (*models.PartyStatementLog, error) {
+	return sendPartyStatementWith(userID, partyID, channel, from, to, trigger, recipient, skipZero, nil)
+}
+
+// sendPartyStatementWith applies a schedule run's override (nil = none) to
+// the message and PDF. The log keeps the party's real name.
+func sendPartyStatementWith(userID, partyID uuid.UUID, channel, from, to, trigger, recipient string, skipZero bool, ov *models.PartyStatementRunOverride) (*models.PartyStatementLog, error) {
+	from, to = overridePeriod(ov, from, to)
 	entry := &models.PartyStatementLog{
 		ID:        uuid.New(),
 		UserID:    userID,
@@ -697,9 +726,10 @@ func sendPartyStatement(userID, partyID uuid.UUID, channel, from, to, trigger, r
 		return nil, nil
 	}
 
+	applyStatementOverride(&ledger.Party, ov)
 	switch channel {
 	case partyStatementChannelWhatsApp:
-		return sendPartyStatementWhatsApp(entry, ledger, recipient, finish)
+		return sendPartyStatementWhatsApp(entry, ledger, recipient, ov, finish)
 	case partyStatementChannelTelegram:
 		return sendPartyStatementTelegram(entry, ledger, recipient, finish)
 	}
@@ -710,6 +740,7 @@ func sendPartyStatementWhatsApp(
 	entry *models.PartyStatementLog,
 	ledger *PartyLedger,
 	recipient string,
+	ov *models.PartyStatementRunOverride,
 	finish func(string, error) (*models.PartyStatementLog, error),
 ) (*models.PartyStatementLog, error) {
 	userID := entry.UserID
@@ -741,7 +772,7 @@ func sendPartyStatementWhatsApp(
 	if st.WhatsAppAttachPDF || partyStatementMappingNeedsPDF(st.WhatsAppVariableMapping) {
 		base := whatsAppInvoicePublicBaseURL(wa)
 		ttl := time.Duration(wa.PDFLinkTTLMinutes) * time.Minute
-		file := signPartyStatementToken(ledger.Party.ID, ledger.FromDate, ledger.ToDate, time.Now().Add(ttl)) + ".pdf"
+		file := signPartyStatementOverrideToken(ledger.Party.ID, ledger.FromDate, ledger.ToDate, time.Now().Add(ttl), ov) + ".pdf"
 		pdfURL = base + publicPartyStatementPDFPath + file
 		values["statement_pdf_file"] = file
 		values["statement_pdf_url"] = pdfURL
@@ -958,7 +989,8 @@ func partyStatementPDFFilename(partyName, from, to string) string {
 // ---- Public, signed statement PDF link (fetched by the WhatsApp gateway) ----
 //
 // Token = party ID (16) | from day (4) | to day (4) | expiry unix (8) | HMAC (16),
-// base64url. Days count from the Unix epoch so the range is exact.
+// base64url. Days count from the Unix epoch so the range is exact. A statement
+// sent with a schedule run's override adds the override ID (16) before the HMAC.
 
 func statementDayNumber(iso string) uint32 {
 	t, _ := time.Parse("2006-01-02", iso)
@@ -970,40 +1002,58 @@ func statementDayISO(n uint32) string {
 }
 
 func signPartyStatementToken(partyID uuid.UUID, from, to string, expires time.Time) string {
-	payload := make([]byte, 32)
+	return signPartyStatementOverrideToken(partyID, from, to, expires, nil)
+}
+
+func signPartyStatementOverrideToken(partyID uuid.UUID, from, to string, expires time.Time, ov *models.PartyStatementRunOverride) string {
+	payload := make([]byte, 32, 64)
 	copy(payload[:16], partyID[:])
 	binary.BigEndian.PutUint32(payload[16:20], statementDayNumber(from))
 	binary.BigEndian.PutUint32(payload[20:24], statementDayNumber(to))
 	binary.BigEndian.PutUint64(payload[24:], uint64(expires.Unix()))
+	if ov != nil {
+		payload = append(payload, ov.ID[:]...)
+	}
 	sig := utils.SignHMAC(partyStatementPDFPurpose, payload)[:16]
 	return base64.RawURLEncoding.EncodeToString(append(payload, sig...))
 }
 
 func verifyPartyStatementToken(token string) (partyID uuid.UUID, from, to string, ok bool) {
+	partyID, from, to, _, ok = verifyPartyStatementOverrideToken(token)
+	return
+}
+
+// verifyPartyStatementOverrideToken also returns the override ID (uuid.Nil = none).
+func verifyPartyStatementOverrideToken(token string) (partyID uuid.UUID, from, to string, overrideID uuid.UUID, ok bool) {
 	raw, err := base64.RawURLEncoding.DecodeString(token)
-	if err != nil || len(raw) != 48 {
-		return uuid.Nil, "", "", false
+	if err != nil || (len(raw) != 48 && len(raw) != 64) {
+		return
 	}
-	payload, sig := raw[:32], raw[32:]
+	payload, sig := raw[:len(raw)-16], raw[len(raw)-16:]
 	if !hmac.Equal(sig, utils.SignHMAC(partyStatementPDFPurpose, payload)[:16]) {
-		return uuid.Nil, "", "", false
+		return
 	}
-	if time.Now().Unix() > int64(binary.BigEndian.Uint64(payload[24:])) {
-		return uuid.Nil, "", "", false
+	if time.Now().Unix() > int64(binary.BigEndian.Uint64(payload[24:32])) {
+		return
 	}
 	id, err := uuid.FromBytes(payload[:16])
 	if err != nil {
-		return uuid.Nil, "", "", false
+		return
+	}
+	if len(payload) == 48 {
+		if overrideID, err = uuid.FromBytes(payload[32:]); err != nil {
+			return
+		}
 	}
 	return id, statementDayISO(binary.BigEndian.Uint32(payload[16:20])),
-		statementDayISO(binary.BigEndian.Uint32(payload[20:24])), true
+		statementDayISO(binary.BigEndian.Uint32(payload[20:24])), overrideID, true
 }
 
 // PublicPartyStatementPDF serves a statement PDF for a signed, expiring
 // token. No auth: the WhatsApp gateway downloads the attachment from here.
 func PublicPartyStatementPDF(c *gin.Context) {
 	token := strings.TrimSuffix(c.Param("token"), ".pdf")
-	partyID, from, to, ok := verifyPartyStatementToken(token)
+	partyID, from, to, overrideID, ok := verifyPartyStatementOverrideToken(token)
 	if !ok {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Link is invalid or has expired"})
 		return
@@ -1013,12 +1063,21 @@ func PublicPartyStatementPDF(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Statement not found"})
 		return
 	}
-	pdfBytes, ledger, err := renderPartyStatementPDF(party.UserID, partyID, from, to)
+	var ov *models.PartyStatementRunOverride
+	if overrideID != uuid.Nil {
+		// Unscoped: a replaced override still backs links sent with it.
+		ov = &models.PartyStatementRunOverride{}
+		if err := utils.DB.Unscoped().Where("id = ? AND party_id = ?", overrideID, partyID).First(ov).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Statement not found"})
+			return
+		}
+	}
+	pdfBytes, ledger, err := renderPartyStatementPDFWith(party.UserID, partyID, from, to, ov)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate statement PDF"})
 		return
 	}
-	c.Header("Content-Disposition", fmt.Sprintf("inline; filename=%q", partyStatementPDFFilename(ledger.Party.Name, from, to)))
+	c.Header("Content-Disposition", fmt.Sprintf("inline; filename=%q", partyStatementPDFFilename(ledger.Party.Name, ledger.FromDate, ledger.ToDate)))
 	c.Header("Cache-Control", "private, max-age=3600")
 	c.Data(http.StatusOK, "application/pdf", pdfBytes)
 }

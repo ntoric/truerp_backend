@@ -3559,3 +3559,31 @@ type PartyStatementSchedule struct {
 	UpdatedAt time.Time      `json:"updated_at"`
 	DeletedAt gorm.DeletedAt `json:"deleted_at,omitempty" gorm:"index"`
 }
+
+// PartyStatementRunOverride changes one party's statement for a single run of
+// a schedule; the party record and later runs are untouched. Rows are never
+// edited in place: saving again soft-deletes the old row and adds a new one,
+// so a PDF link already sent keeps serving exactly what was sent.
+type PartyStatementRunOverride struct {
+	ID         uuid.UUID `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
+	UserID     uuid.UUID `json:"user_id" gorm:"type:uuid;not null;index"`
+	ScheduleID uuid.UUID `json:"schedule_id" gorm:"type:uuid;not null;index:idx_party_statement_run_override"`
+	RunKey     string    `json:"run_key" gorm:"not null;index:idx_party_statement_run_override"` // the run's time, RFC 3339 UTC
+	PartyID    uuid.UUID `json:"party_id" gorm:"type:uuid;not null"`
+
+	Skip bool `json:"skip"` // send this party nothing in this run
+	// Channel is what Recipient belongs to: a mobile number (whatsapp) or chat
+	// ID (telegram). Recipient is ignored if the schedule changes channel.
+	Channel   string `json:"channel"`
+	Recipient string `json:"recipient"`
+	// Details shown in the message and PDF; empty = from the party record.
+	PartyName string `json:"party_name"`
+	Address   string `json:"address" gorm:"type:text"`
+	GSTIN     string `json:"gstin"`
+	// Statement period; empty = the schedule's period.
+	FromDate string `json:"from_date"`
+	ToDate   string `json:"to_date"`
+
+	CreatedAt time.Time      `json:"created_at"`
+	DeletedAt gorm.DeletedAt `json:"-" gorm:"index"`
+}

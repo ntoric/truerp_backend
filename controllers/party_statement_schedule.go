@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // Scheduled party statements. Each schedule stores its next run time; a
@@ -381,6 +382,7 @@ func UpdatePartyStatementSchedule(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	oldRunKey := upcomingStatementRunKey(*s, time.Now())
 	// Keep the existing party list when the editor doesn't resend it.
 	if len(in.PartyIDs) == 0 && s.PartyIDs != "" {
 		for _, raw := range strings.Split(s.PartyIDs, ",") {
@@ -398,7 +400,13 @@ func UpdatePartyStatementSchedule(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "That date and time has already passed. Pick a time in the future."})
 		return
 	}
-	if err := utils.DB.Save(s).Error; err != nil {
+	err := utils.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Save(s).Error; err != nil {
+			return err
+		}
+		return moveStatementRunOverrides(tx, s.ID, oldRunKey, upcomingStatementRunKey(*s, time.Now()))
+	})
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save schedule"})
 		return
 	}
@@ -450,7 +458,9 @@ func DeletePartyStatementSchedule(c *gin.Context) {
 }
 
 // RunPartyStatementScheduleNow runs a schedule immediately in the background
-// without changing its next scheduled run.
+// without changing its next scheduled run. The next run's overrides apply
+// here too (and stay in place for that run), so a party held back or given a
+// different number is never messaged the old way.
 func RunPartyStatementScheduleNow(c *gin.Context) {
 	s, ok := loadOwnSchedule(c)
 	if !ok {
@@ -465,9 +475,11 @@ func RunPartyStatementScheduleNow(c *gin.Context) {
 		return
 	}
 	sched := *s
+	now := time.Now()
+	runKey := upcomingStatementRunKey(sched, now)
 	go func() {
 		defer partyStatementBulkRuns.Delete(sched.UserID)
-		executePartyStatementSchedule(sched, time.Now())
+		executePartyStatementSchedule(sched, now, runKey)
 	}()
 	c.JSON(http.StatusAccepted, gin.H{"message": "Sending statements in the background"})
 }
@@ -476,19 +488,24 @@ func RunPartyStatementScheduleNow(c *gin.Context) {
 // every party matching the filters right now.
 func scheduleRecipients(s models.PartyStatementSchedule) ([]uuid.UUID, error) {
 	var ids []uuid.UUID
-	q := partyFilterQuery(s.UserID, s.Search, s.Category, s.PartyType, s.Balance)
-	if s.PartyIDs != "" {
-		q = utils.DB.Model(&models.Party{}).Where("user_id = ? AND id IN ?", s.UserID, strings.Split(s.PartyIDs, ","))
-	}
-	if err := q.Order("name ASC").Limit(maxPartyStatementBulk).Pluck("id", &ids).Error; err != nil {
+	if err := scheduleRecipientQuery(s).Order("name ASC").Limit(maxPartyStatementBulk).Pluck("id", &ids).Error; err != nil {
 		return nil, err
 	}
 	return ids, nil
 }
 
+func scheduleRecipientQuery(s models.PartyStatementSchedule) *gorm.DB {
+	q := partyFilterQuery(s.UserID, s.Search, s.Category, s.PartyType, s.Balance)
+	if s.PartyIDs != "" {
+		q = utils.DB.Model(&models.Party{}).Where("user_id = ? AND id IN ?", s.UserID, strings.Split(s.PartyIDs, ","))
+	}
+	return q
+}
+
 // executePartyStatementSchedule sends one run and records its outcome. at is
 // the moment the run is for; the period is resolved from its local date.
-func executePartyStatementSchedule(s models.PartyStatementSchedule, at time.Time) {
+// runKey names the run whose overrides apply.
+func executePartyStatementSchedule(s models.PartyStatementSchedule, at time.Time, runKey string) {
 	defer func() {
 		if r := recover(); r != nil {
 			log.Printf("[party-statement] schedule %s panic: %v", s.ID, r)
@@ -519,7 +536,13 @@ func executePartyStatementSchedule(s models.PartyStatementSchedule, at time.Time
 		record("success", "No parties matched")
 		return
 	}
-	res := runPartyStatementBatch(s.UserID, ids, s.Channel, from, to, "scheduled", !s.IncludeZeroBalance)
+	// Without its overrides a run could message the wrong number, so don't send.
+	overrides, err := loadStatementRunOverrides(s.ID, runKey)
+	if err != nil {
+		record("failed", "failed to load this run's overrides")
+		return
+	}
+	res := runPartyStatementBatchWith(s.UserID, ids, s.Channel, from, to, "scheduled", !s.IncludeZeroBalance, overrides)
 	status := "success"
 	switch {
 	case res.Failed > 0 && res.Sent == 0:
@@ -581,7 +604,7 @@ func processDuePartyStatementSchedules(now time.Time) {
 		}
 		go func(s models.PartyStatementSchedule, at time.Time) {
 			defer partyStatementBulkRuns.Delete(s.UserID)
-			executePartyStatementSchedule(s, at)
+			executePartyStatementSchedule(s, at, statementRunKey(at))
 		}(s, runAt)
 	}
 }

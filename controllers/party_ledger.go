@@ -15,6 +15,7 @@ import (
 	"github.com/go-pdf/fpdf"
 	"github.com/google/uuid"
 	"github.com/tealeg/xlsx/v3"
+	"gorm.io/gorm"
 )
 
 // -----------------------------------------------------------------------------
@@ -132,14 +133,25 @@ func ledgerOverdueDays(dueDate *time.Time, outstanding float64, asOf time.Time) 
 // loadPartyLedgerRows fetches every balance-relevant document for the party
 // (unfiltered by date) so the same set can seed the opening balance.
 func loadPartyLedgerRows(userID, partyID uuid.UUID, asOf time.Time) []partyLedgerRow {
-	var rows []partyLedgerRow
+	rows, _ := loadPartyLedgerRowsBatch(userID, []uuid.UUID{partyID}, asOf)
+	return rows[partyID]
+}
+
+// loadPartyLedgerRowsBatch is loadPartyLedgerRows for many parties at once.
+func loadPartyLedgerRowsBatch(userID uuid.UUID, partyIDs []uuid.UUID, asOf time.Time) (map[uuid.UUID][]partyLedgerRow, error) {
+	byParty := make(map[uuid.UUID][]partyLedgerRow, len(partyIDs))
+	var firstErr error
+	find := func(q *gorm.DB, dest interface{}) {
+		if err := q.Find(dest).Error; err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
 
 	var invoices []models.Invoice
-	utils.DB.Where("user_id = ? AND party_id = ? AND status NOT IN ?", userID, partyID, []string{"draft", "cancelled"}).
-		Find(&invoices)
+	find(utils.DB.Where("user_id = ? AND party_id IN ? AND status NOT IN ?", userID, partyIDs, []string{"draft", "cancelled"}), &invoices)
 	for _, inv := range invoices {
 		dueStatus, overdueDays := ledgerDueStatusInvoice(inv, asOf)
-		rows = append(rows, partyLedgerRow{
+		byParty[inv.PartyID] = append(byParty[inv.PartyID], partyLedgerRow{
 			Type: "invoice", RefID: inv.ID, RefNumber: inv.InvoiceNumber,
 			Date: inv.Date, CreatedAt: inv.CreatedAt,
 			Debit: inv.TotalAmount, DueDate: inv.DueDate, DueStatus: dueStatus,
@@ -148,9 +160,9 @@ func loadPartyLedgerRows(userID, partyID uuid.UUID, asOf time.Time) []partyLedge
 	}
 
 	var payments []models.Payment
-	utils.DB.Where("user_id = ? AND party_id = ? AND COALESCE(status, '') != ?", userID, partyID, "cancelled").Find(&payments)
+	find(utils.DB.Where("user_id = ? AND party_id IN ? AND COALESCE(status, '') != ?", userID, partyIDs, "cancelled"), &payments)
 	for _, p := range payments {
-		rows = append(rows, partyLedgerRow{
+		byParty[p.PartyID] = append(byParty[p.PartyID], partyLedgerRow{
 			Type: "payment_in", RefID: p.ID, RefNumber: p.PaymentInNumber,
 			Date: p.Date, CreatedAt: p.CreatedAt, PaymentMode: p.Mode,
 			Credit: p.AmountReceived - p.PaymentInDiscount,
@@ -162,9 +174,9 @@ func loadPartyLedgerRows(userID, partyID uuid.UUID, asOf time.Time) []partyLedge
 	// (including it as a debit would wrongly show the customer as owing the
 	// refunded sum back).
 	var paymentOuts []models.PaymentOut
-	utils.DB.Where("user_id = ? AND party_id = ? AND invoice_id IS NULL AND COALESCE(status, '') != ?", userID, partyID, "cancelled").Find(&paymentOuts)
+	find(utils.DB.Where("user_id = ? AND party_id IN ? AND invoice_id IS NULL AND COALESCE(status, '') != ?", userID, partyIDs, "cancelled"), &paymentOuts)
 	for _, p := range paymentOuts {
-		rows = append(rows, partyLedgerRow{
+		byParty[p.PartyID] = append(byParty[p.PartyID], partyLedgerRow{
 			Type: "payment_out", RefID: p.ID, RefNumber: p.PaymentOutNumber,
 			Date: p.Date, CreatedAt: p.CreatedAt, PaymentMode: p.Mode,
 			Debit: p.AmountPaid - p.PaymentOutDiscount,
@@ -172,11 +184,10 @@ func loadPartyLedgerRows(userID, partyID uuid.UUID, asOf time.Time) []partyLedge
 	}
 
 	var salesReturns []models.SalesReturn
-	utils.DB.Where("user_id = ? AND party_id = ? AND status = ?", userID, partyID, "processed").
-		Find(&salesReturns)
+	find(utils.DB.Where("user_id = ? AND party_id IN ? AND status = ?", userID, partyIDs, "processed"), &salesReturns)
 	for _, sr := range salesReturns {
 		setSalesReturnRefund(&sr)
-		rows = append(rows, partyLedgerRow{
+		byParty[sr.PartyID] = append(byParty[sr.PartyID], partyLedgerRow{
 			Type: "sales_return", RefID: sr.ID, RefNumber: sr.ReturnNumber,
 			Date: sr.Date, CreatedAt: sr.CreatedAt,
 			Credit: sr.RefundAmount,
@@ -184,11 +195,10 @@ func loadPartyLedgerRows(userID, partyID uuid.UUID, asOf time.Time) []partyLedge
 	}
 
 	var bills []models.PurchaseBill
-	utils.DB.Where("user_id = ? AND party_id = ? AND status != ?", userID, partyID, "draft").
-		Find(&bills)
+	find(utils.DB.Where("user_id = ? AND party_id IN ? AND status != ?", userID, partyIDs, "draft"), &bills)
 	for _, bill := range bills {
 		dueStatus, overdueDays := ledgerDueStatusBill(bill, asOf)
-		rows = append(rows, partyLedgerRow{
+		byParty[bill.PartyID] = append(byParty[bill.PartyID], partyLedgerRow{
 			Type: "purchase_bill", RefID: bill.ID, RefNumber: bill.BillNumber,
 			Date: bill.BillDate, CreatedAt: bill.CreatedAt,
 			Credit: bill.TotalAmount, DueDate: bill.DueDate, DueStatus: dueStatus,
@@ -197,10 +207,9 @@ func loadPartyLedgerRows(userID, partyID uuid.UUID, asOf time.Time) []partyLedge
 	}
 
 	var purchaseReturns []models.PurchaseReturn
-	utils.DB.Where("user_id = ? AND party_id = ? AND status = ?", userID, partyID, "processed").
-		Find(&purchaseReturns)
+	find(utils.DB.Where("user_id = ? AND party_id IN ? AND status = ?", userID, partyIDs, "processed"), &purchaseReturns)
 	for _, pr := range purchaseReturns {
-		rows = append(rows, partyLedgerRow{
+		byParty[pr.PartyID] = append(byParty[pr.PartyID], partyLedgerRow{
 			Type: "purchase_return", RefID: pr.ID, RefNumber: pr.ReturnNumber,
 			Date: pr.Date, CreatedAt: pr.CreatedAt,
 			Debit: pr.Amount,
@@ -208,10 +217,9 @@ func loadPartyLedgerRows(userID, partyID uuid.UUID, asOf time.Time) []partyLedge
 	}
 
 	var creditNotes []models.CreditNote
-	utils.DB.Where("user_id = ? AND party_id = ? AND status = ?", userID, partyID, "issued").
-		Find(&creditNotes)
+	find(utils.DB.Where("user_id = ? AND party_id IN ? AND status = ?", userID, partyIDs, "issued"), &creditNotes)
 	for _, cn := range creditNotes {
-		rows = append(rows, partyLedgerRow{
+		byParty[cn.PartyID] = append(byParty[cn.PartyID], partyLedgerRow{
 			Type: "credit_note", RefID: cn.ID, RefNumber: cn.CreditNoteNumber,
 			Date: cn.Date, CreatedAt: cn.CreatedAt,
 			Credit: cn.TotalAmount,
@@ -219,28 +227,54 @@ func loadPartyLedgerRows(userID, partyID uuid.UUID, asOf time.Time) []partyLedge
 	}
 
 	var debitNotes []models.DebitNote
-	utils.DB.Where("user_id = ? AND party_id = ? AND status = ?", userID, partyID, "issued").
-		Find(&debitNotes)
+	find(utils.DB.Where("user_id = ? AND party_id IN ? AND status = ?", userID, partyIDs, "issued"), &debitNotes)
 	for _, dn := range debitNotes {
-		rows = append(rows, partyLedgerRow{
+		byParty[dn.PartyID] = append(byParty[dn.PartyID], partyLedgerRow{
 			Type: "debit_note", RefID: dn.ID, RefNumber: dn.DebitNoteNumber,
 			Date: dn.Date, CreatedAt: dn.CreatedAt,
 			Debit: dn.TotalAmount,
 		})
 	}
 
-	sort.SliceStable(rows, func(i, j int) bool {
-		di, dj := partyLedgerDate(rows[i].Date), partyLedgerDate(rows[j].Date)
-		if di != dj {
-			return di < dj
-		}
-		if !rows[i].CreatedAt.Equal(rows[j].CreatedAt) {
-			return rows[i].CreatedAt.Before(rows[j].CreatedAt)
-		}
-		return rows[i].RefNumber < rows[j].RefNumber
-	})
+	for _, rows := range byParty {
+		sort.SliceStable(rows, func(i, j int) bool {
+			di, dj := partyLedgerDate(rows[i].Date), partyLedgerDate(rows[j].Date)
+			if di != dj {
+				return di < dj
+			}
+			if !rows[i].CreatedAt.Equal(rows[j].CreatedAt) {
+				return rows[i].CreatedAt.Before(rows[j].CreatedAt)
+			}
+			return rows[i].RefNumber < rows[j].RefNumber
+		})
+	}
 
-	return rows
+	return byParty, firstErr
+}
+
+// splitPartyLedgerRows returns the balance at the start of the range and the
+// rows inside it.
+func splitPartyLedgerRows(party models.Party, rows []partyLedgerRow, fromDate, toDate string) (float64, []partyLedgerRow) {
+	opening := party.OpeningBalance
+	if opening == 0 && len(rows) == 0 {
+		// A party imported from the balance file alone carries only its
+		// closing balance with no underlying documents — show it as the
+		// opening so the statement still reflects the payable/receivable.
+		opening = party.Balance
+	}
+	var inRange []partyLedgerRow
+	for _, r := range rows {
+		d := partyLedgerDate(r.Date)
+		if fromDate != "" && d < fromDate {
+			opening += r.Debit - r.Credit
+			continue
+		}
+		if toDate != "" && d > toDate {
+			continue
+		}
+		inRange = append(inRange, r)
+	}
+	return opening, inRange
 }
 
 var partyLedgerVouchers = map[string]string{
@@ -286,25 +320,7 @@ func loadPartyLedger(userID, partyID uuid.UUID, fromDate, toDate string) (*Party
 		ledger.Label = "All time"
 	}
 
-	opening := party.OpeningBalance
-	if opening == 0 && len(rows) == 0 {
-		// A party imported from the balance file alone carries only its
-		// closing balance with no underlying documents — show it as the
-		// opening so the statement still reflects the payable/receivable.
-		opening = party.Balance
-	}
-	var inRange []partyLedgerRow
-	for _, r := range rows {
-		d := partyLedgerDate(r.Date)
-		if fromDate != "" && d < fromDate {
-			opening += r.Debit - r.Credit
-			continue
-		}
-		if toDate != "" && d > toDate {
-			continue
-		}
-		inRange = append(inRange, r)
-	}
+	opening, inRange := splitPartyLedgerRows(party, rows, fromDate, toDate)
 	ledger.OpeningBalance = opening
 
 	// Overdue: outstanding on unpaid invoices/bills whose due date has passed asOf.

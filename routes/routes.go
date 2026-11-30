@@ -647,6 +647,11 @@ func SetupRoutes(r *gin.Engine) {
 		parties.PUT("/statement/schedules/:sid/enabled", controllers.SetPartyStatementScheduleEnabled)
 		parties.POST("/statement/schedules/:sid/run", controllers.RunPartyStatementScheduleNow)
 		parties.DELETE("/statement/schedules/:sid", controllers.DeletePartyStatementSchedule)
+		// The schedule's next run: who gets it, preview/download, overrides for that run only
+		parties.GET("/statement/schedules/:sid/next-run", controllers.GetPartyStatementSchedulePreview)
+		parties.POST("/statement/schedules/:sid/next-run/download", controllers.DownloadPartyStatementScheduleZip)
+		parties.GET("/statement/schedules/:sid/next-run/parties/:pid/pdf", controllers.GetPartyStatementSchedulePDF)
+		parties.PUT("/statement/schedules/:sid/next-run/parties/:pid", controllers.SavePartyStatementOverride)
 		parties.GET("/statement/exclusions", controllers.ListPartyStatementExclusions)
 		parties.POST("/statement/exclusions", controllers.AddPartyStatementExclusions)
 		parties.DELETE("/statement/exclusions/:pid", controllers.RemovePartyStatementExclusion)

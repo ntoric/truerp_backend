@@ -91,7 +91,7 @@ func TestProcessDuePartyStatementSchedules(t *testing.T) {
 	}))
 	defer srv.Close()
 	userID, party := seedStatementFixture(t, srv.URL)
-	if err := utils.DB.AutoMigrate(&models.PartyStatementSchedule{}); err != nil {
+	if err := utils.DB.AutoMigrate(&models.PartyStatementSchedule{}, &models.PartyStatementRunOverride{}, &models.PartyStatementExclusion{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -136,7 +136,7 @@ func TestProcessDueOnceScheduleDisablesItself(t *testing.T) {
 	}))
 	defer srv.Close()
 	userID, party := seedStatementFixture(t, srv.URL)
-	if err := utils.DB.AutoMigrate(&models.PartyStatementSchedule{}); err != nil {
+	if err := utils.DB.AutoMigrate(&models.PartyStatementSchedule{}, &models.PartyStatementRunOverride{}, &models.PartyStatementExclusion{}); err != nil {
 		t.Fatal(err)
 	}
 	due := time.Now().Add(-time.Minute)
@@ -175,7 +175,7 @@ func waitFor(t *testing.T, cond func() bool) {
 // work: it is saved paused with a warning instead of being rejected.
 func TestCreateScheduleWithoutTemplateSavesPaused(t *testing.T) {
 	userID, _ := seedStatementFixture(t, "http://unused.test")
-	if err := utils.DB.AutoMigrate(&models.PartyStatementSchedule{}); err != nil {
+	if err := utils.DB.AutoMigrate(&models.PartyStatementSchedule{}, &models.PartyStatementRunOverride{}, &models.PartyStatementExclusion{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	if res := utils.DB.Model(&models.PartyStatementSettings{}).Where("user_id = ?", userID).Update("whats_app_message_id", ""); res.Error != nil || res.RowsAffected != 1 {
