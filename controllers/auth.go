@@ -606,6 +606,14 @@ func GetProfile(c *gin.Context) {
 		resp["can_switch_stores"] = len(stores) > 1
 	}
 
+	if scope, ok := c.Get("user_id"); ok {
+		if ownerID, ok := scope.(uuid.UUID); ok {
+			if access, err := utils.LoadAccess(utils.DB, user.ID, ownerID); err == nil {
+				resp["permissions"] = access.Keys()
+			}
+		}
+	}
+
 	c.JSON(http.StatusOK, resp)
 }
 

@@ -176,6 +176,10 @@ func AuthRequired() gin.HandlerFunc {
 			c.Header("X-Active-Store-ID", activeStoreID.String())
 		}
 
+		if !enforcePermissions(c, actorID, scopeUserID, claims.Role) {
+			return
+		}
+
 		// Bind the authenticated actor to this request's goroutine so the
 		// async audit hooks can attribute every DB write it performs.
 		requestID := strings.TrimSpace(c.GetHeader("X-Request-ID"))

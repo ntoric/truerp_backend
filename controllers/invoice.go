@@ -224,6 +224,26 @@ func CreateInvoice(c *gin.Context) {
 		}
 	}
 
+	if !input.IsPOS {
+		if !requirePermission(c, "You don't have permission to create sales invoices", "invoices.create") {
+			return
+		}
+		if isBackdated(userID, input.Date) && !requirePermission(c, "You don't have permission to bill on a past date", "invoices.backdate") {
+			return
+		}
+	}
+	hasDiscount := input.InvoiceDiscount > 0
+	for _, item := range input.Items {
+		hasDiscount = hasDiscount || item.Discount.Float64() > 0
+	}
+	if hasDiscount && !requirePermission(c, "You don't have permission to give discounts", "invoices.discount") {
+		return
+	}
+	if (input.LoyaltyPointsRedeemed > 0 || input.LoyaltyCashRedeemed > 0) &&
+		!requirePermission(c, "You don't have permission to redeem loyalty points", "loyalty.redeem") {
+		return
+	}
+
 	if msg := checkMaxInvoiceDiscount(c, input.InvoiceDiscount, 0); msg != "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
 		return
@@ -617,6 +637,25 @@ func UpdateInvoice(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": msg})
 			return
 		}
+	}
+
+	if input.Status == "cancelled" && !requirePermission(c, "You don't have permission to cancel invoices", "invoices.cancel") {
+		return
+	}
+	if !input.Date.IsZero() && input.Date.Format("2006-01-02") != invoice.Date.Format("2006-01-02") &&
+		isBackdated(userID, input.Date) && !requirePermission(c, "You don't have permission to bill on a past date", "invoices.backdate") {
+		return
+	}
+	oldMaxDiscount := 0.0
+	for _, item := range invoice.Items {
+		oldMaxDiscount = math.Max(oldMaxDiscount, item.Discount)
+	}
+	addsDiscount := input.InvoiceDiscount > invoice.InvoiceDiscount
+	for _, item := range input.Items {
+		addsDiscount = addsDiscount || item.Discount.Float64() > oldMaxDiscount
+	}
+	if addsDiscount && !requirePermission(c, "You don't have permission to give discounts", "invoices.discount") {
+		return
 	}
 
 	if msg := checkMaxInvoiceDiscount(c, input.InvoiceDiscount, invoice.InvoiceDiscount); msg != "" {

@@ -106,6 +106,9 @@ func GetDashboardStats(c *gin.Context) {
 			userID, unpaidStatuses, time.Now()).
 		Count(&stats.OverdueInvoices)
 
+	if !utils.Can(c, "dashboard.financials") {
+		stats.TotalSales, stats.TotalSalesPaid, stats.TodaySales, stats.PendingAmount = 0, 0, 0, 0
+	}
 	c.JSON(http.StatusOK, stats)
 }
 

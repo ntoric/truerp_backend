@@ -83,6 +83,18 @@ func SyncOfflineData(c *gin.Context) {
 			"success":     false,
 		}
 
+		required := map[string]string{
+			"invoice/create": "invoices.create",
+			"invoice/update": "invoices.update",
+			"payment/create": "payments.create",
+			"stock/update":   "inventory.adjust",
+		}[op.EntityType+"/"+op.Operation]
+		if required != "" && !utils.Can(c, required) {
+			result["error"] = "You don't have permission to do this"
+			results = append(results, result)
+			continue
+		}
+
 		switch op.EntityType {
 		case "invoice":
 			if err := processInvoiceSync(userID, op.Operation, op.EntityData); err != nil {
