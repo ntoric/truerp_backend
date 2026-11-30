@@ -2458,12 +2458,17 @@ type UserActionCount struct {
 }
 
 type Role struct {
-	ID          uuid.UUID      `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
-	UserID      uuid.UUID      `json:"user_id" gorm:"type:uuid;not null;index"`
-	Name        string         `json:"name" gorm:"not null"`
-	Description string         `json:"description"`
-	IsDefault   bool           `json:"is_default" gorm:"default:false"`
-	IsActive    bool           `json:"is_active" gorm:"default:true"`
+	ID          uuid.UUID `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
+	UserID      uuid.UUID `json:"user_id" gorm:"type:uuid;not null;index"`
+	Name        string    `json:"name" gorm:"not null"`
+	Description string    `json:"description"`
+	IsDefault   bool      `json:"is_default" gorm:"default:false"`
+	IsActive    bool      `json:"is_active" gorm:"default:true"`
+	// SystemKey links a seeded role to the user role it describes
+	// (super_admin, admin, manager, accountant, staff). Empty for custom
+	// roles. System roles can't be deleted and receive newly added
+	// permissions from their default template automatically.
+	SystemKey   string         `json:"system_key" gorm:"index"`
 	CreatedAt   time.Time      `json:"created_at"`
 	UpdatedAt   time.Time      `json:"updated_at"`
 	DeletedAt   gorm.DeletedAt `json:"deleted_at,omitempty" gorm:"index"`
@@ -2475,7 +2480,10 @@ type Permission struct {
 	Name        string    `json:"name" gorm:"not null;uniqueIndex"`
 	Resource    string    `json:"resource" gorm:"not null"` // invoices, payments, parties, etc.
 	Action      string    `json:"action" gorm:"not null"`   // create, read, update, delete, export
+	Module      string    `json:"module"`                   // UI grouping, e.g. "Sales invoices"
+	Label       string    `json:"label"`                    // short human-readable name, e.g. "Create sales invoices"
 	Description string    `json:"description"`
+	SortOrder   int       `json:"sort_order" gorm:"default:0"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }

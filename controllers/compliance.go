@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 	"truerp/models"
 	"truerp/utils"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // Audit Logs
@@ -98,18 +100,16 @@ func GetRoles(c *gin.Context) {
 	}
 	userID := c.MustGet("user_id").(uuid.UUID)
 
+	// Idempotent: creates any missing system role and adopts legacy ones.
+	utils.EnsureDefaultRoles(utils.DB, userID)
+
 	var roles []models.Role
-	if err := utils.DB.Where("user_id = ?", userID).Preload("Permissions").Find(&roles).Error; err != nil {
+	if err := utils.DB.Where("user_id = ?", userID).
+		Order("CASE WHEN COALESCE(system_key, '') = '' THEN 1 ELSE 0 END, created_at").
+		Preload("Permissions", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order") }).
+		Find(&roles).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch roles"})
 		return
-	}
-
-	if len(roles) == 0 {
-		utils.EnsureDefaultRoles(utils.DB, userID)
-		if err := utils.DB.Where("user_id = ?", userID).Preload("Permissions").Find(&roles).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch roles"})
-			return
-		}
 	}
 
 	c.JSON(http.StatusOK, roles)
@@ -165,7 +165,7 @@ func UpdateRole(c *gin.Context) {
 	var input struct {
 		Name        string      `json:"name"`
 		Description string      `json:"description"`
-		IsActive    bool        `json:"is_active"`
+		IsActive    *bool       `json:"is_active"`
 		Permissions []uuid.UUID `json:"permissions"`
 	}
 
@@ -181,9 +181,15 @@ func UpdateRole(c *gin.Context) {
 	}
 
 	updates := map[string]interface{}{
-		"name":        input.Name,
 		"description": input.Description,
-		"is_active":   input.IsActive,
+	}
+	if strings.TrimSpace(input.Name) != "" {
+		updates["name"] = strings.TrimSpace(input.Name)
+	}
+	// Only change active status when the client sends it; omitting it
+	// used to deactivate the role on every edit.
+	if input.IsActive != nil {
+		updates["is_active"] = *input.IsActive
 	}
 
 	if err := utils.DB.Model(&role).Updates(updates).Error; err != nil {
@@ -214,8 +220,8 @@ func DeleteRole(c *gin.Context) {
 		return
 	}
 
-	if role.IsDefault {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Cannot delete default role"})
+	if role.IsDefault || role.SystemKey != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Built-in roles can't be deleted. You can change their permissions instead."})
 		return
 	}
 
@@ -228,7 +234,7 @@ func GetPermissions(c *gin.Context) {
 		return
 	}
 	var permissions []models.Permission
-	if err := utils.DB.Order("resource, action").Find(&permissions).Error; err != nil {
+	if err := utils.DB.Order("sort_order, name").Find(&permissions).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch permissions"})
 		return
 	}
