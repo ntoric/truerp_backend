@@ -26,6 +26,9 @@ const chatIdentityHeader = "X-Chat-Identity"
 const notLinkedMessage = "STAFF_NOT_LINKED: this chat isn't linked to a TruERP account yet. Ask the user to open TruERP → Profile → Chat access, " +
 	"create a link code and send it here (e.g. \"link ABCD-EFGH\"); then call link_my_chat with that code."
 
+const chatDisabledMessage = "CHAT_ACCESS_DISABLED: chat access is turned off for this store. Linking again won't help; " +
+	"ask the user to contact their administrator or use the TruERP app."
+
 const noIdentityMessage = "STAFF_NOT_IDENTIFIED: this channel didn't provide a verified identity, so TruERP can't be used from here. " +
 	"Use WhatsApp or Telegram, or the TruERP app."
 
@@ -62,6 +65,8 @@ type staffSession struct {
 	storeID string
 	user    staffUser
 	access  string
+	// disabled: linked, but the store turned chat access off (no token).
+	disabled bool
 }
 
 var staffCache = struct {
@@ -156,6 +161,8 @@ func (s *Server) resolveStaff(ctx context.Context, api *apiClient, agentToken, i
 		if u, ok := r["user"].(map[string]any); ok {
 			sess.user = staffUser{ID: u["id"], Name: str(u["name"]), Role: str(u["role"])}
 		}
+	} else if str(r["error"]) == "chat_access_disabled" {
+		sess = &staffSession{disabled: true}
 	} else if status != http.StatusNotFound && status != http.StatusForbidden {
 		msg := str(r["error_description"])
 		if msg == "" {
@@ -168,7 +175,7 @@ func (s *Server) resolveStaff(ctx context.Context, api *apiClient, agentToken, i
 	}
 	// Negative answers are re-checked after 10 s, so a fresh link works quickly.
 	until := time.Now().Add(10 * time.Second)
-	if sess != nil {
+	if sess != nil && !sess.disabled {
 		until = sess.until
 	}
 	staffCache.Lock()
@@ -275,6 +282,13 @@ func init() {
 				Linked  bool   `json:"linked"`
 				Message string `json:"message"`
 			}{false, notLinkedMessage})
+		}
+		if sess.disabled {
+			return s.asResult(struct {
+				Linked  bool   `json:"linked"`
+				Enabled bool   `json:"enabled"`
+				Message string `json:"message"`
+			}{true, false, chatDisabledMessage})
 		}
 		return s.asResult(struct {
 			Linked  bool      `json:"linked"`

@@ -73,6 +73,7 @@ var defaultPageFeatureKeys = []string{
 	"/b2b-orders",
 	"/settings/reminders",
 	"/settings/ca-share",
+	chatAccessPageKey,
 	"/my-plan",
 }
 

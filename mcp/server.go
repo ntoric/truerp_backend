@@ -155,6 +155,7 @@ type chatPrincipal struct {
 	agentToken string
 	identity   string
 	linked     bool
+	disabled   bool
 }
 
 type cachedPrincipal struct {
@@ -382,7 +383,7 @@ func (s *Server) authenticate(c *gin.Context, allowQueryToken bool) *principal {
 		// Sessions are bound to the chat (agent + identity), not the linked
 		// user, so a chat keeps its session when it links or unlinks.
 		sum := sha256.Sum256([]byte(ident))
-		cp := &principal{sub: "chat:" + p.sub + ":" + hex.EncodeToString(sum[:])[:16], chat: &chatPrincipal{agentToken: token, identity: ident, linked: staff != nil}}
+		cp := &principal{sub: "chat:" + p.sub + ":" + hex.EncodeToString(sum[:])[:16], chat: &chatPrincipal{agentToken: token, identity: ident, linked: staff != nil, disabled: staff != nil && staff.disabled}}
 		if staff != nil {
 			cp.token, cp.storeID, cp.role = staff.token, staff.storeID, staff.user.Role
 		}
@@ -407,6 +408,9 @@ func storeIDFor(c *gin.Context, p *principal) string {
 func chatMessage(p *principal) string {
 	if p.chat == nil {
 		return ""
+	}
+	if p.chat.disabled {
+		return chatDisabledMessage
 	}
 	if p.chat.identity != "" {
 		return notLinkedMessage
