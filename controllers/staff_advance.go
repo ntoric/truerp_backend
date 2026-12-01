@@ -234,8 +234,11 @@ func reverseStaffAdvanceExpense(tx *gorm.DB, userID uuid.UUID, advance *models.S
 	return tx.Delete(&expense).Error
 }
 
-// canManageStaffAdvance reports whether the caller's role may edit or cancel advances.
+// canManageStaffAdvance reports whether the caller may edit or cancel advances.
 func canManageStaffAdvance(c *gin.Context) bool {
+	if access, enforced := utils.GetAccess(c); enforced {
+		return access.CanAny("payroll.advances")
+	}
 	role, _ := c.Get("role")
 	switch role {
 	case "owner", "super_admin", "admin", "manager":
@@ -261,7 +264,7 @@ func CancelStaffAdvance(c *gin.Context) {
 		userName, _ = name.(string)
 	}
 	if !canManageStaffAdvance(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Only an admin or manager can cancel an advance salary"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "You don't have permission to cancel an advance salary"})
 		return
 	}
 	id := c.Param("id")
@@ -342,7 +345,7 @@ func UpdateStaffAdvancePayment(c *gin.Context) {
 		userName, _ = name.(string)
 	}
 	if !canManageStaffAdvance(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Only an admin or manager can edit an advance salary"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "You don't have permission to edit an advance salary"})
 		return
 	}
 	id := c.Param("id")

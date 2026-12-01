@@ -114,7 +114,7 @@ func SetupRoutes(r *gin.Engine) {
 		invoices.GET("/:id/pdf", controllers.GenerateInvoicePDF)
 		invoices.GET("/:id", controllers.GetInvoice)
 		invoices.PUT("/:id", controllers.UpdateInvoice)
-		invoices.DELETE("/:id", middleware.SuperAdminRequired(), controllers.DeleteInvoice)
+		invoices.DELETE("/:id", middleware.SensitiveRoute(), controllers.DeleteInvoice)
 	}
 
 	invoiceTemplates := r.Group("/api/v1/invoice-templates")
@@ -166,9 +166,9 @@ func SetupRoutes(r *gin.Engine) {
 		payments.GET("/next-number", controllers.GetNextPaymentInNumber)
 		payments.POST("", controllers.CreatePayment)
 		payments.POST("/:id/cancel", controllers.CancelPayment)
-		payments.DELETE("/:id", middleware.SuperAdminRequired(), controllers.DeletePayment)
+		payments.DELETE("/:id", middleware.SensitiveRoute(), controllers.DeletePayment)
 		payments.GET("/:id/pdf", controllers.GenerateReceiptPDF)
-		payments.POST("/import/csv", middleware.SuperAdminRequired(), controllers.ImportPaymentsCSV)
+		payments.POST("/import/csv", middleware.SensitiveRoute(), controllers.ImportPaymentsCSV)
 	}
 
 	// Document generation routes
@@ -187,7 +187,7 @@ func SetupRoutes(r *gin.Engine) {
 		paymentOuts.GET("", controllers.GetPaymentOuts)
 		paymentOuts.POST("", controllers.CreatePaymentOut)
 		paymentOuts.POST("/:id/cancel", controllers.CancelPaymentOut)
-		paymentOuts.DELETE("/:id", middleware.SuperAdminRequired(), controllers.DeletePaymentOut)
+		paymentOuts.DELETE("/:id", middleware.SensitiveRoute(), controllers.DeletePaymentOut)
 	}
 
 	// Expense routes
@@ -200,8 +200,8 @@ func SetupRoutes(r *gin.Engine) {
 		expenses.GET("/:id", controllers.GetExpense)
 		expenses.PUT("/:id", controllers.UpdateExpense)
 		expenses.POST("/:id/cancel", controllers.CancelExpense)
-		expenses.DELETE("/:id", middleware.SuperAdminRequired(), controllers.DeleteExpense)
-		expenses.POST("/import/csv", middleware.SuperAdminRequired(), controllers.ImportExpensesCSV)
+		expenses.DELETE("/:id", middleware.SensitiveRoute(), controllers.DeleteExpense)
+		expenses.POST("/import/csv", middleware.SensitiveRoute(), controllers.ImportExpensesCSV)
 	}
 
 	// Expense category routes (separate from product categories)
@@ -418,7 +418,7 @@ func SetupRoutes(r *gin.Engine) {
 		purchase.GET("/bills/vendor/:vendorId/recent-products", controllers.GetVendorRecentProducts)
 		purchase.POST("/bills/labels", controllers.PrintPurchaseBillLabels)
 		purchase.POST("/parse-bill-ai", controllers.ParseBillWithAI)
-		purchase.POST("/bills/import/csv", middleware.SuperAdminRequired(), controllers.ImportPurchaseBillsCSV)
+		purchase.POST("/bills/import/csv", middleware.SensitiveRoute(), controllers.ImportPurchaseBillsCSV)
 		purchase.POST("/bills/download-pdf", controllers.DownloadPurchaseBillsPDFZip)
 		purchase.POST("/bills/download-source", middleware.SuperAdminRequired(), controllers.DownloadSourcePurchaseBills)
 	}
@@ -662,7 +662,7 @@ func SetupRoutes(r *gin.Engine) {
 		parties.DELETE("/:id", controllers.DeleteParty)
 		parties.POST("/bulk/delete", controllers.BulkDeleteParties)
 		parties.POST("/bulk/update-category", controllers.BulkUpdatePartyCategory)
-		parties.POST("/import/csv", middleware.SuperAdminRequired(), controllers.ImportPartiesCSV)
+		parties.POST("/import/csv", middleware.SensitiveRoute(), controllers.ImportPartiesCSV)
 	}
 
 	// Sales Return routes
@@ -700,7 +700,7 @@ func SetupRoutes(r *gin.Engine) {
 		creditNotes.PUT("/:id", controllers.UpdateCreditNote)
 		creditNotes.POST("/:id/issue", controllers.IssueCreditNote)
 		creditNotes.POST("/:id/cancel", controllers.CancelCreditNote)
-		creditNotes.DELETE("/:id", middleware.SuperAdminRequired(), controllers.DeleteCreditNote)
+		creditNotes.DELETE("/:id", middleware.SensitiveRoute(), controllers.DeleteCreditNote)
 	}
 
 	// Purchase Return routes
@@ -726,7 +726,7 @@ func SetupRoutes(r *gin.Engine) {
 		debitNotes.PUT("/:id", controllers.UpdateDebitNote)
 		debitNotes.POST("/:id/issue", controllers.IssueDebitNote)
 		debitNotes.POST("/:id/cancel", controllers.CancelDebitNote)
-		debitNotes.DELETE("/:id", middleware.SuperAdminRequired(), controllers.DeleteDebitNote)
+		debitNotes.DELETE("/:id", middleware.SensitiveRoute(), controllers.DeleteDebitNote)
 	}
 
 	// Cash & Bank routes
@@ -1108,7 +1108,7 @@ func SetupRoutes(r *gin.Engine) {
 	saleDiscountSettings.Use(middleware.AuthRequired())
 	{
 		saleDiscountSettings.GET("", controllers.GetSaleDiscountSettings)
-		saleDiscountSettings.PUT("", middleware.SuperAdminRequired(), controllers.UpdateSaleDiscountSettings)
+		saleDiscountSettings.PUT("", middleware.SensitiveRoute(), controllers.UpdateSaleDiscountSettings)
 	}
 
 	// Discount transaction history for the dedicated Discount page.
@@ -1223,16 +1223,16 @@ func SetupRoutes(r *gin.Engine) {
 
 	// Audit Log routes (super admin only)
 	audit := r.Group("/api/v1/audit")
-	audit.Use(middleware.AuthRequired(), middleware.SuperAdminRequired())
+	audit.Use(middleware.AuthRequired(), middleware.SensitiveRoute())
 	{
 		audit.GET("/logs", controllers.GetAuditLogs)
 		audit.GET("/logs/:id", controllers.GetAuditLog)
 		audit.GET("/stats", controllers.GetAuditStats)
 		audit.GET("/logs/export", controllers.ExportAuditLogs)
-		audit.DELETE("/logs", controllers.DeleteAuditLogs)
-		audit.GET("/retention", controllers.GetAuditRetentionSettings)
-		audit.PUT("/retention", controllers.UpdateAuditRetentionSettings)
-		audit.POST("/archive", controllers.ArchiveAuditLogs)
+		audit.DELETE("/logs", middleware.SuperAdminRequired(), controllers.DeleteAuditLogs)
+		audit.GET("/retention", middleware.SuperAdminRequired(), controllers.GetAuditRetentionSettings)
+		audit.PUT("/retention", middleware.SuperAdminRequired(), controllers.UpdateAuditRetentionSettings)
+		audit.POST("/archive", middleware.SuperAdminRequired(), controllers.ArchiveAuditLogs)
 		audit.GET("/archives", controllers.GetArchivedAuditLogs)
 	}
 
@@ -1255,7 +1255,7 @@ func SetupRoutes(r *gin.Engine) {
 	}
 
 	customerPortalAdmin := r.Group("/api/v1/customer-portal")
-	customerPortalAdmin.Use(middleware.AuthRequired(), middleware.SuperAdminRequired())
+	customerPortalAdmin.Use(middleware.AuthRequired(), middleware.SensitiveRoute())
 	{
 		customerPortalAdmin.GET("/settings", controllers.GetCustomerPortalSettings)
 		customerPortalAdmin.PUT("/settings", controllers.UpdateCustomerPortalSettings)

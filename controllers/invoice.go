@@ -232,6 +232,16 @@ func CreateInvoice(c *gin.Context) {
 			return
 		}
 	}
+	// POS bills at the price its offline cache had, which may be older than the
+	// current one, so the POS screen itself has no price editing.
+	if !input.IsPOS && !utils.Can(c, "invoices.change_price") {
+		for _, item := range input.Items {
+			if !savedUnitPrice(userID, item.ProductID, item.UnitPrice.Float64(), nil) {
+				requirePermission(c, "You don't have permission to change item prices", "invoices.change_price")
+				return
+			}
+		}
+	}
 	hasDiscount := input.InvoiceDiscount > 0
 	for _, item := range input.Items {
 		hasDiscount = hasDiscount || item.Discount.Float64() > 0
@@ -645,6 +655,14 @@ func UpdateInvoice(c *gin.Context) {
 	if !input.Date.IsZero() && input.Date.Format("2006-01-02") != invoice.Date.Format("2006-01-02") &&
 		isBackdated(userID, input.Date) && !requirePermission(c, "You don't have permission to bill on a past date", "invoices.backdate") {
 		return
+	}
+	if !utils.Can(c, "invoices.change_price") {
+		for _, item := range input.Items {
+			if !savedUnitPrice(userID, item.ProductID, item.UnitPrice.Float64(), invoice.Items) {
+				requirePermission(c, "You don't have permission to change item prices", "invoices.change_price")
+				return
+			}
+		}
 	}
 	oldMaxDiscount := 0.0
 	for _, item := range invoice.Items {

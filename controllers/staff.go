@@ -115,6 +115,12 @@ func UpdateStaff(c *gin.Context) {
 		"notes":          input.Notes,
 	}
 
+	if !utils.Can(c, "staff.salary") {
+		for _, field := range []string{"salary", "salary_type", "bank_name", "account_number", "ifsc_code", "aadhar_number", "pan_number"} {
+			delete(updates, field)
+		}
+	}
+
 	if err := utils.DB.Model(&staff).Updates(updates).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update staff"})
 		return

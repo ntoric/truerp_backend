@@ -1143,11 +1143,6 @@ func GetBusinessUsers(c *gin.Context) {
 		return
 	}
 
-	if !canManageUsers(actor.Role) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Insufficient permissions to manage users"})
-		return
-	}
-
 	var users []models.User
 	if utils.IsSuperAdminRole(actor.Role) && c.Query("all") == "true" {
 		if err := utils.DB.Where("is_store_owner = ?", false).Order("created_at ASC").Find(&users).Error; err != nil {
@@ -1207,11 +1202,6 @@ func CreateBusinessUser(c *gin.Context) {
 		return
 	}
 
-	if !canManageUsers(actor.Role) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Insufficient permissions to create users"})
-		return
-	}
-
 	var input struct {
 		Name     string   `json:"name"`
 		Email    string   `json:"email"`
@@ -1255,6 +1245,15 @@ func CreateBusinessUser(c *gin.Context) {
 			"error":  "Store admins can only create admin or staff users",
 			"fields": gin.H{"role": "Select admin or staff"},
 		})
+		return
+	}
+
+	grant := roleSet{builtin: []string{form.Role}}
+	if roleAssignment != nil {
+		grant = *roleAssignment
+	}
+	if !grantsWithin(c, grant) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "You can't give someone more access than you have"})
 		return
 	}
 
@@ -1393,11 +1392,6 @@ func DeleteBusinessUser(c *gin.Context) {
 		return
 	}
 
-	if !canManageUsers(actor.Role) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Insufficient permissions to delete users"})
-		return
-	}
-
 	var targetUser models.User
 	if err := utils.DB.First(&targetUser, "id = ?", id).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
@@ -1411,6 +1405,11 @@ func DeleteBusinessUser(c *gin.Context) {
 
 	if !actorCanAccessUser(c, actor, targetUser) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "User does not belong to your store"})
+		return
+	}
+
+	if targetUser.ID != actor.ID && outranks(c, targetUser) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "This user has more access than you, so you can't delete their account"})
 		return
 	}
 

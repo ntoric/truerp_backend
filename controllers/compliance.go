@@ -286,7 +286,13 @@ func GetPermissions(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, permissions)
+	grantable := permissions[:0]
+	for _, p := range permissions {
+		if !utils.IsSuperAdminOnlyPermission(p.Name) {
+			grantable = append(grantable, p)
+		}
+	}
+	c.JSON(http.StatusOK, grantable)
 }
 
 // IP Restrictions

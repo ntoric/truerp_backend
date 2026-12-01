@@ -32,8 +32,10 @@ const permissionRules = `
 * /stores/*: open
 * /admin/*: open
 * /developer-settings/*: open
+GET /audit/retention: open
+GET /audit/*: audit.read
 * /audit/*: open
-* /customer-portal/*: open
+* /customer-portal/*: customer_portal.manage
 * /shop-app/*: open
 * /migration/*: open
 * /my-plan/*: plan.manage
@@ -106,7 +108,7 @@ GET /dashboard/gst-report: gst.read
 GET /dashboard/daily-report: reports.read
 GET /dashboard/periodic-report: reports.read
 GET /dashboard/stock-report: reports.read
-GET /dashboard/party-balance-report: reports.read
+GET /dashboard/party-balance-report: reports.read+parties.balances
 GET /dashboard/profit-loss-report: reports.profit
 GET /dashboard/billwise-profit-report: reports.profit
 GET /dashboard/invoice-profit/:id: reports.profit
@@ -115,12 +117,12 @@ GET /dashboard/daily-profit-report: reports.profit
 POST /dashboard/daily-profit-report/refresh: reports.profit
 GET /dashboard/daily-report/*: reports.read+reports.export
 GET /dashboard/periodic-report/*: reports.read+reports.export
-GET /dashboard/stock-report/*: reports.read+reports.export
+GET /dashboard/stock-report/*: reports.read+reports.export+products.cost_price
 GET /dashboard/profit-loss-report/*: reports.profit+reports.export
 GET /dashboard/billwise-profit-report/*: reports.profit+reports.export
 GET /dashboard/daily-profit-report/*: reports.profit+reports.export
 GET /dashboard/party-balance-report/email-settings: reports.read settings.read
-GET /dashboard/party-balance-report/*: reports.read+reports.export
+GET /dashboard/party-balance-report/*: reports.read+reports.export+parties.balances
 GET /dashboard/report-email-settings/*: reports.read settings.read
 PUT,POST /dashboard/*: settings.update
 
@@ -141,6 +143,7 @@ GET /inventory/items: products.read inventory.read inventory.adjust inventory.tr
 POST /inventory/stocks/reserve: inventory.adjust
 POST /inventory/transfers/*: inventory.transfer
 GET /inventory/transfers/*: inventory.read inventory.transfer
+GET /inventory/valuation: inventory.read+products.cost_price
 GET /inventory/*: inventory.read inventory.adjust
 * /inventory/*: inventory.adjust
 
@@ -220,7 +223,7 @@ GET /loyalty/*: loyalty.read loyalty.manage
 
 GET /parties: $party
 GET /parties/stats: parties.read
-GET /parties/pdf: parties.read+reports.export
+GET /parties/pdf: parties.read+reports.export+parties.balances
 POST /parties: parties.create
 POST /parties/import/csv: parties.import
 POST /parties/bulk/delete: parties.delete
@@ -319,7 +322,7 @@ GET /user-management/overview: users.read users.create users.update users.delete
 GET /user-management/activity-logs: audit.read
 * /user-management/2fa/*: open
 
-GET /products/export/*: products.read+reports.export
+GET /products/export/*: products.read+reports.export+products.cost_price
 POST /products/import/*: products.import
 GET /products/generate-item-code: products.create products.update $buy
 GET /products/next-plu: products.create products.update $buy

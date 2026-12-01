@@ -1,8 +1,10 @@
 package controllers
 
 import (
+	"math"
 	"net/http"
 	"time"
+	"truerp/models"
 	"truerp/utils"
 
 	"github.com/gin-gonic/gin"
@@ -28,4 +30,29 @@ func isBackdated(userID uuid.UUID, date time.Time) bool {
 		date = date.In(loc)
 	}
 	return date.Format("2006-01-02") < now.Format("2006-01-02")
+}
+
+// savedUnitPrice reports whether an invoice line uses the product's saved
+// selling price (with or without tax) or the price it already had.
+func savedUnitPrice(userID uuid.UUID, productID *uuid.UUID, price float64, existing []models.InvoiceItem) bool {
+	same := func(want float64) bool { return math.Abs(price-want) <= 0.02 }
+	if productID == nil || *productID == uuid.Nil {
+		for _, item := range existing {
+			if (item.ProductID == nil || *item.ProductID == uuid.Nil) && same(item.UnitPrice) {
+				return true
+			}
+		}
+		return len(existing) == 0 // free-text lines have no saved price
+	}
+	for _, item := range existing {
+		if item.ProductID != nil && *item.ProductID == *productID && same(item.UnitPrice) {
+			return true
+		}
+	}
+	var product models.Product
+	if err := utils.DB.Select("id", "sale_price", "tax_rate").
+		First(&product, "user_id = ? AND id = ?", userID, *productID).Error; err != nil {
+		return false
+	}
+	return product.SalePrice == 0 || same(product.SalePrice) || same(product.SalePrice/(1+product.TaxRate/100))
 }

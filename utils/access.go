@@ -70,22 +70,6 @@ func LoadAccess(db *gorm.DB, userID, ownerID uuid.UUID) (Access, error) {
 		return Access{All: true}, nil
 	}
 
-	count := func() (n int64, err error) {
-		err = db.Model(&models.Role{}).Where("user_id = ? AND system_key <> ''", ownerID).Count(&n).Error
-		return
-	}
-	n, err := count()
-	if err != nil {
-		return Access{}, err
-	}
-	// Stores whose roles page was never opened may not have roles yet.
-	if n == 0 {
-		ensureRolesMu.Lock()
-		if n, err = count(); err == nil && n == 0 {
-			EnsureDefaultRoles(db, ownerID)
-		}
-		ensureRolesMu.Unlock()
-	}
 	// users.role is "staff" for people who hold only custom roles; they get
 	// those roles' permissions and nothing from Staff.
 	var customIDs []uuid.UUID
@@ -107,6 +91,27 @@ func LoadAccess(db *gorm.DB, userID, ownerID uuid.UUID) (Access, error) {
 		builtin = []string{user.Role}
 	}
 
+	return AccessOfRoles(db, ownerID, builtin, customIDs)
+}
+
+// AccessOfRoles returns what a set of roles grants in the store of ownerID.
+func AccessOfRoles(db *gorm.DB, ownerID uuid.UUID, builtin []string, customIDs []uuid.UUID) (Access, error) {
+	count := func() (n int64, err error) {
+		err = db.Model(&models.Role{}).Where("user_id = ? AND system_key <> ''", ownerID).Count(&n).Error
+		return
+	}
+	n, err := count()
+	if err != nil {
+		return Access{}, err
+	}
+	// Stores whose roles page was never opened may not have roles yet.
+	if n == 0 {
+		ensureRolesMu.Lock()
+		if n, err = count(); err == nil && n == 0 {
+			EnsureDefaultRoles(db, ownerID)
+		}
+		ensureRolesMu.Unlock()
+	}
 	var roleIDs []uuid.UUID
 	if len(builtin) > 0 {
 		if err := db.Model(&models.Role{}).
@@ -128,13 +133,55 @@ func LoadAccess(db *gorm.DB, userID, ownerID uuid.UUID) (Access, error) {
 	if err != nil {
 		return Access{}, err
 	}
-	return NewAccess(keys...), nil
+	granted := NewAccess()
+	for _, key := range keys {
+		if !superAdminOnlyPermissions[key] {
+			granted.perms[key] = true
+		}
+	}
+	return granted, nil
 }
 
 const accessContextKey = "access"
 
 // SetAccess stores the caller's access on the request.
 func SetAccess(c *gin.Context, a Access) { c.Set(accessContextKey, a) }
+
+// GetAccess returns the caller's access, or full access for requests that
+// didn't go through permission enforcement.
+func GetAccess(c *gin.Context) (Access, bool) {
+	if v, ok := c.Get(accessContextKey); ok {
+		a, _ := v.(Access)
+		return a, true
+	}
+	return Access{All: true}, false
+}
+
+// Covers reports whether a holds everything b holds. Someone may only hand
+// out, or edit the account of someone with, access they have themselves.
+func (a Access) Covers(b Access) bool {
+	if a.All {
+		return true
+	}
+	if b.All {
+		return false
+	}
+	for k := range b.perms {
+		if !a.perms[k] {
+			return false
+		}
+	}
+	return true
+}
+
+// superAdminOnlyPermissions would let their holder grant themselves anything
+// or reach every store, so no other role can have them.
+var superAdminOnlyPermissions = map[string]bool{
+	"roles.manage": true, "stores.manage": true, "settings.developer": true,
+}
+
+// IsSuperAdminOnlyPermission reports whether no other role can have the key.
+func IsSuperAdminOnlyPermission(key string) bool { return superAdminOnlyPermissions[key] }
 
 // Can reports whether the caller holds at least one of the permissions, for
 // checks that depend on the request body. AuthRequired always sets the access;

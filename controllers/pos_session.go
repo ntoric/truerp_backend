@@ -98,7 +98,7 @@ func OpenPOSSession(c *gin.Context) {
 	session := models.POSSession{
 		ID:          sessionID,
 		UserID:      userID,
-		CashierID:   userID,
+		CashierID:   actorUserID(c),
 		OutletID:    input.OutletID,
 		Status:      "open",
 		OpeningCash: input.OpeningCash,
@@ -135,6 +135,13 @@ func ClosePOSSession(c *gin.Context) {
 
 	if session.Status == "closed" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Session already closed"})
+		return
+	}
+
+	// Registers opened before cashiers were recorded belong to the store owner
+	// account; anyone using the POS may close those.
+	if session.CashierID != actorUserID(c) && session.CashierID != userID &&
+		!requirePermission(c, "You don't have permission to close another user's register", "pos.close_any") {
 		return
 	}
 

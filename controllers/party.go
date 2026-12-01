@@ -297,7 +297,7 @@ func UpdateParty(c *gin.Context) {
 
 	// The opening balance is editable; keep balance consistent by shifting
 	// it with the same delta (balance = opening + net transaction activity).
-	if input.OpeningBalance != party.OpeningBalance {
+	if input.OpeningBalance != party.OpeningBalance && utils.Can(c, "parties.balances") {
 		updates["opening_balance"] = input.OpeningBalance
 		updates["balance"] = party.Balance + (input.OpeningBalance - party.OpeningBalance)
 	}

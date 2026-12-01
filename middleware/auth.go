@@ -198,7 +198,10 @@ func AuthRequired() gin.HandlerFunc {
 		})
 		defer unbind()
 
+		access, _ := utils.GetAccess(c)
+		finish := maskFields(c, access)
 		c.Next()
+		finish()
 	}
 }
 
@@ -211,6 +214,18 @@ func isPasswordChangeAllowedPath(c *gin.Context) bool {
 		return path == "/api/v1/auth/profile"
 	default:
 		return false
+	}
+}
+
+// SensitiveRoute marks routes that permissionRules opens to a permission but
+// that OAuth tokens may only reach with the "admin" scope.
+func SensitiveRoute() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if scope := c.GetString("oauth_scope"); scope != "" && !utils.HasOAuthScope(scope, "admin") {
+			insufficientScope(c, "admin")
+			return
+		}
+		c.Next()
 	}
 }
 

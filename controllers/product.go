@@ -507,6 +507,14 @@ func UpdateProduct(c *gin.Context) {
 		}
 	}
 
+	if !utils.Can(c, "products.cost_price") {
+		input.Product.PurchasePrice = product.PurchasePrice
+		input.Product.PurchasePriceWithTax = product.PurchasePriceWithTax
+		if input.Inventory != nil {
+			input.Inventory.CostPrice = product.PurchasePrice
+		}
+	}
+
 	normalizeProductGst(&input.Product)
 
 	// Build updates map with only non-zero/non-empty fields
