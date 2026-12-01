@@ -1272,6 +1272,25 @@ func SetupRoutes(r *gin.Engine) {
 		shopApp.GET("/config", middleware.RateLimitByIP(120, time.Minute), controllers.GetPublicShopAppConfig)
 		shopApp.GET("/settings", middleware.AuthRequired(), middleware.SuperAdminRequired(), controllers.GetShopAppSettings)
 		shopApp.PUT("/settings", middleware.AuthRequired(), middleware.SuperAdminRequired(), controllers.UpdateShopAppSettings)
+		// App versions: the app checks /version in the background.
+		shopApp.GET("/version", middleware.RateLimitByIP(120, time.Minute), controllers.GetPublicShopAppVersion)
+		shopApp.GET("/versions", middleware.AuthRequired(), middleware.SuperAdminRequired(), controllers.GetShopAppVersions)
+		shopApp.POST("/versions", middleware.AuthRequired(), middleware.SuperAdminRequired(), controllers.CreateShopAppVersion)
+		shopApp.PUT("/versions/:id", middleware.AuthRequired(), middleware.SuperAdminRequired(), controllers.UpdateShopAppVersion)
+		shopApp.DELETE("/versions/:id", middleware.AuthRequired(), middleware.SuperAdminRequired(), controllers.DeleteShopAppVersion)
+	}
+
+	// Public Downloads page (mobile and desktop apps): anyone can read it,
+	// super admins manage what it offers.
+	r.GET("/api/v1/downloads", middleware.RateLimitByIP(120, time.Minute), controllers.GetPublicAppDownloads)
+	adminDownloads := r.Group("/api/v1/admin/downloads")
+	adminDownloads.Use(middleware.AuthRequired(), middleware.SuperAdminRequired())
+	{
+		adminDownloads.GET("", controllers.AdminGetAppDownloads)
+		adminDownloads.PUT("/settings", controllers.AdminUpdateAppDownloadSettings)
+		adminDownloads.POST("/releases", controllers.AdminCreateAppRelease)
+		adminDownloads.PUT("/releases/:id", controllers.AdminUpdateAppRelease)
+		adminDownloads.DELETE("/releases/:id", controllers.AdminDeleteAppRelease)
 	}
 
 	// B2B shop — store-side management of the storefront, catalogue and orders.

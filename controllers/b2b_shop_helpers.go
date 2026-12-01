@@ -99,11 +99,11 @@ func getOrCreateB2BShopSettings(userID uuid.UUID) (*models.B2BShopSettings, erro
 // reservedShopSlugs are top-level frontend routes. Storefronts live at
 // /<slug>/shop, so a shop can't take a name that would shadow an app page.
 var reservedShopSlugs = map[string]bool{
-	"accounting": true, "announcements": true, "api": true, "attendance": true, "attendance-reminder": true,
+	"accounting": true, "announcements": true, "api": true, "app-downloads": true, "attendance": true, "attendance-reminder": true,
 	"audit": true, "b2b-orders": true, "b2b-shop": true, "cash-bank": true, "categories": true,
 	"change-password-required": true, "credit-notes": true, "customer-portal": true, "dashboard": true,
 	"debit-notes": true, "delivery-challans": true, "design-kit": true, "developer-settings": true,
-	"discount": true, "e-invoicing": true, "email-marketing": true, "estimates": true,
+	"discount": true, "downloads": true, "e-invoicing": true, "email-marketing": true, "estimates": true,
 	"expense-categories": true, "expenses": true, "forgot-password": true, "gst": true, "health": true,
 	"inventory": true, "invoices": true, "login": true, "logo": true, "loyalty": true,
 	"notification-center": true, "notifications": true, "parties": true, "payment-outs": true,

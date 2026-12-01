@@ -37,6 +37,7 @@ GET /audit/*: audit.read
 * /audit/*: open
 * /customer-portal/*: customer_portal.manage
 * /shop-app/*: open
+* /downloads: open
 * /migration/*: open
 * /my-plan/*: plan.manage
 
