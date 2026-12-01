@@ -222,3 +222,35 @@ func TestSeedPermissionsSplit(t *testing.T) {
 		t.Error("a role with cost prices lost them in the POS")
 	}
 }
+
+func TestSeedPermissionsMyWork(t *testing.T) {
+	db := openRBACTestDB(t)
+	SeedPermissions(db)
+	owner := uuid.New()
+	EnsureDefaultRoles(db, owner)
+	db.Exec("DELETE FROM role_permissions WHERE permission_id IN (SELECT id FROM permissions WHERE resource = 'my_work')")
+	db.Exec("DELETE FROM permissions WHERE resource = 'my_work'")
+	count := map[string]int64{"HR": 6, "Driver": 0}
+	for name, keys := range map[string][]string{"HR": {"users.create", "users.update"}, "Driver": {"parties.read"}} {
+		role := models.Role{ID: uuid.New(), UserID: owner, Name: name, IsActive: true}
+		db.Create(&role)
+		var perms []models.Permission
+		db.Find(&perms, "name IN ?", keys)
+		db.Model(&role).Association("Permissions").Append(&perms)
+	}
+
+	SeedPermissions(db)
+
+	for name, want := range count {
+		var n int64
+		db.Table("role_permissions").Joins("JOIN permissions ON permissions.id = role_permissions.permission_id").
+			Joins("JOIN roles ON roles.id = role_permissions.role_id").
+			Where("roles.name = ? AND permissions.resource = 'my_work'", name).Count(&n)
+		if n != want {
+			t.Errorf("%s has %d My Work permissions, want %d", name, n, want)
+		}
+	}
+	if !rolePermNames(t, db, owner, RoleKeyStaff)["my_work.mark"] {
+		t.Error("staff can't mark their attendance after the upgrade")
+	}
+}

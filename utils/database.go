@@ -130,6 +130,7 @@ func allApplicationModels() []interface{} {
 		&models.PayrollPayment{},
 		&models.StaffDeduction{},
 		&models.StaffAdvancePayment{},
+		&models.StaffAdvanceRequest{},
 		&models.StaffExtraAmount{},
 		&models.Partner{},
 		&models.ProfitDistribution{},
@@ -255,6 +256,10 @@ func InitDatabase() *gorm.DB {
 
 	// Fix legacy columns that may have NOT NULL constraints
 	runRawMigrations(db)
+
+	if err := EncryptStoredDetails(db); err != nil {
+		log.Fatal("Failed to encrypt stored details: ", err)
+	}
 
 	DB = db
 	SeedPermissions(db)

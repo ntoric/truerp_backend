@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"truerp/models"
+	"truerp/pii"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -79,6 +80,7 @@ var auditedTables = map[string]string{
 	"payroll_payments":       "payroll_payment",
 	"staff_deductions":       "staff_deduction",
 	"staff_advance_payments": "staff_advance_payment",
+	"staff_advance_requests": "staff_advance_request",
 	"staff_extra_amounts":    "staff_extra_amount",
 	// Users & stores
 	"users":      "user",
@@ -285,6 +287,8 @@ func fallbackRef(stmt *gorm.Statement) map[string]interface{} {
 
 // emit builds and enqueues a single audit log entry.
 func emit(actor *Actor, entityType, action string, ref, prev, newRow map[string]interface{}, changes map[string]interface{}) {
+	redactEncrypted(entityType, prev)
+	redactEncrypted(entityType, newRow)
 	mask(prev)
 	mask(newRow)
 
@@ -381,6 +385,14 @@ func diffRows(prev, next map[string]interface{}) map[string]interface{} {
 	}
 	for k := range keys {
 		ov, nv := prev[k], next[k]
+		if isEncrypted(ov) || isEncrypted(nv) {
+			// Every write encrypts differently: compare what is inside, and
+			// record only that it changed.
+			if !sameText(ov, nv) {
+				diff[k] = map[string]interface{}{"old": redacted(ov), "new": redacted(nv)}
+			}
+			continue
+		}
 		if !valuesEqual(ov, nv) {
 			diff[k] = map[string]interface{}{"old": normalizeValue(ov), "new": normalizeValue(nv)}
 		}
@@ -410,6 +422,51 @@ func normalizeValue(v interface{}) interface{} {
 		return string(b)
 	}
 	return v
+}
+
+// encryptedFields are stored encrypted on encryptedEntities. Snapshots read
+// back from the database hold ciphertext, but those built from the statement
+// hold the plain value, so both are redacted by name.
+var (
+	encryptedEntities = map[string]bool{"staff": true, "business": true, "store": true}
+	encryptedFields   = []string{"pan", "bank_name", "account_number", "ifsc_code", "upi_id", "aadhar_number", "pan_number"}
+)
+
+func isEncrypted(v interface{}) bool { return pii.IsEncrypted(asString(v)) }
+
+func sameText(a, b interface{}) bool {
+	x, _, errX := pii.Decrypt(asString(a))
+	y, _, errY := pii.Decrypt(asString(b))
+	return errX == nil && errY == nil && x == y
+}
+
+func redacted(v interface{}) interface{} {
+	if asString(v) == "" {
+		return ""
+	}
+	return "[REDACTED]"
+}
+
+// redactEncrypted hides encrypted fields, also in records embedded in the row
+// (a user's business, a payroll's staff).
+func redactEncrypted(entityType string, row map[string]interface{}) {
+	if encryptedEntities[entityType] {
+		for _, f := range encryptedFields {
+			if v, ok := row[f]; ok {
+				row[f] = redacted(v)
+			}
+		}
+	}
+	for k, v := range row {
+		switch t := v.(type) {
+		case string:
+			if pii.IsEncrypted(t) {
+				row[k] = redacted(t)
+			}
+		case map[string]interface{}:
+			redactEncrypted(k, t)
+		}
+	}
 }
 
 // mask redacts sensitive fields in-place.

@@ -177,7 +177,15 @@ var permissionCatalog = []permDef{
 	{"attendance.reminders", "Staff & payroll", "Manage attendance reminders", "Set up automatic attendance reminder messages.", grantTo(permA, permM)},
 	{"payroll.read", "Staff & payroll", "View payroll", "See payroll runs and salary slips.", grantTo(permA, permC)},
 	{"payroll.run", "Staff & payroll", "Run payroll & pay salaries", "Calculate salaries for a month and record salary payments.", grantTo(permA, permC)},
-	{"payroll.advances", "Staff & payroll", "Manage advances & deductions", "Give salary advances and add bonuses, fines or other deductions.", grantTo(permA, permC)},
+	{"payroll.advances", "Staff & payroll", "Manage advances & deductions", "Give salary advances, approve or reject advance requests, and add bonuses, fines or other deductions.", grantTo(permA, permC)},
+
+	// My Work: people's own records, through the staff record linked to their login
+	{"my_work.attendance", "My Work (own records)", "View own attendance", "See their own attendance and history.", grantTo(permA, permM, permC, permS)},
+	{"my_work.mark", "My Work (own records)", "Mark own attendance", "Check in and out for today, or mark themselves half-day or absent.", grantTo(permA, permM, permC, permS)},
+	{"my_work.salary", "My Work (own records)", "View own salary", "See their own salary, bank details on file and balance due.", grantTo(permA, permM, permC, permS)},
+	{"my_work.payroll", "My Work (own records)", "View own payrolls & payments", "See their own payrolls and the payments received.", grantTo(permA, permM, permC, permS)},
+	{"my_work.advances", "My Work (own records)", "View own advances", "See their own salary advances, deductions and extra amounts.", grantTo(permA, permM, permC, permS)},
+	{"my_work.request", "My Work (own records)", "Request salary advance", "Ask for a salary advance, and withdraw a request before it is decided.", grantTo(permA, permM, permC, permS)},
 
 	// POS
 	{"pos.use", "Point of sale (POS)", "Use POS terminal", "Bill walk-in customers from the POS screen.", grantTo(permA, permM, permS)},
@@ -313,7 +321,8 @@ func splitPermKey(key string) (resource, action string) {
 // goes to every role holding the older one, built-in or custom, rather than by
 // template, so nobody gains or loses access.
 var splitFrom = map[string]string{
-	"pos.cost_price": "products.cost_price",
+	"pos.cost_price":  "products.cost_price",
+	"my_work.request": "my_work.advances",
 }
 
 // SeedPermissions brings the permissions table in line with the catalog:
@@ -377,6 +386,22 @@ func SeedPermissions(db *gorm.DB) {
 		}
 		err := db.Exec("INSERT INTO role_permissions (role_id, permission_id) SELECT role_id, ? FROM role_permissions WHERE permission_id = ?",
 			p.ID, source.ID).Error
+		if err != nil {
+			log.Printf("Warning: failed to grant %s: %v", p.Name, err)
+		}
+	}
+
+	// Nobody may edit users holding access they lack themselves (Access.Covers).
+	// The built-in roles just gained My Work, so roles that manage users need it
+	// too or they could no longer edit those users.
+	for _, p := range byTemplate {
+		if p.Resource != "my_work" {
+			continue
+		}
+		err := db.Exec(`INSERT INTO role_permissions (role_id, permission_id)
+			SELECT roles.id, ? FROM roles WHERE COALESCE(roles.system_key, '') = '' AND roles.id IN (
+				SELECT rp.role_id FROM role_permissions rp JOIN permissions ON permissions.id = rp.permission_id
+				WHERE permissions.name IN ('users.create', 'users.update', 'users.delete'))`, p.ID).Error
 		if err != nil {
 			log.Printf("Warning: failed to grant %s: %v", p.Name, err)
 		}

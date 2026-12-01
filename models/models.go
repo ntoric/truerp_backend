@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"truerp/pii"
+
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -145,25 +147,25 @@ type User struct {
 
 // Store is a multi-tenant business unit. Operational data is scoped to OwnerUserID.
 type Store struct {
-	ID            uuid.UUID `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
-	Name          string    `json:"name" gorm:"not null"`
-	Code          string    `json:"code" gorm:"uniqueIndex;not null"`
-	Description   string    `json:"description"`
-	Address       string    `json:"address"`
-	City          string    `json:"city"`
-	State         string    `json:"state"`
-	Pincode       string    `json:"pincode"`
-	Phone         string    `json:"phone"`
-	Email         string    `json:"email"`
-	GSTIN         string    `json:"gstin"`
-	PAN           string    `json:"pan"`
-	StateCode     string    `json:"state_code"`
-	BankName      string    `json:"bank_name"`
-	AccountNumber string    `json:"account_number"`
-	IFSCCode      string    `json:"ifsc_code"`
-	UPIID         string    `json:"upi_id"`
-	OwnerUserID   uuid.UUID `json:"owner_user_id" gorm:"type:uuid;not null;uniqueIndex"`
-	IsActive      bool      `json:"is_active" gorm:"default:true"`
+	ID            uuid.UUID  `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
+	Name          string     `json:"name" gorm:"not null"`
+	Code          string     `json:"code" gorm:"uniqueIndex;not null"`
+	Description   string     `json:"description"`
+	Address       string     `json:"address"`
+	City          string     `json:"city"`
+	State         string     `json:"state"`
+	Pincode       string     `json:"pincode"`
+	Phone         string     `json:"phone"`
+	Email         string     `json:"email"`
+	GSTIN         string     `json:"gstin"`
+	PAN           pii.String `json:"pan"`
+	StateCode     string     `json:"state_code"`
+	BankName      pii.String `json:"bank_name"`
+	AccountNumber pii.String `json:"account_number"`
+	IFSCCode      pii.String `json:"ifsc_code"`
+	UPIID         pii.String `json:"upi_id"`
+	OwnerUserID   uuid.UUID  `json:"owner_user_id" gorm:"type:uuid;not null;uniqueIndex"`
+	IsActive      bool       `json:"is_active" gorm:"default:true"`
 	// When set by a super admin, desktop clients for this store automatically
 	// download and install available app updates without prompting.
 	ForceUpdate bool `json:"force_update" gorm:"default:false"`
@@ -187,25 +189,25 @@ type UserStore struct {
 }
 
 type Business struct {
-	ID              uuid.UUID `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
-	UserID          uuid.UUID `json:"user_id" gorm:"type:uuid;not null;uniqueIndex"`
-	Name            string    `json:"name" gorm:"not null"`
-	GSTIN           string    `json:"gstin"`
-	PAN             string    `json:"pan"`
-	Address         string    `json:"address"`
-	City            string    `json:"city"`
-	State           string    `json:"state"`
-	Pincode         string    `json:"pincode"`
-	Phone           string    `json:"phone"`
-	Email           string    `json:"email"`
-	LogoURL         string    `json:"logo_url"`
-	LogoAspectRatio string    `json:"logo_aspect_ratio" gorm:"default:'square'"`
-	SignatureURL    string    `json:"signature_url"`
-	StateCode       string    `json:"state_code"`
-	BankName        string    `json:"bank_name"`
-	AccountNumber   string    `json:"account_number"`
-	IFSCCode        string    `json:"ifsc_code"`
-	UPIID           string    `json:"upi_id"`
+	ID              uuid.UUID  `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
+	UserID          uuid.UUID  `json:"user_id" gorm:"type:uuid;not null;uniqueIndex"`
+	Name            string     `json:"name" gorm:"not null"`
+	GSTIN           string     `json:"gstin"`
+	PAN             pii.String `json:"pan"`
+	Address         string     `json:"address"`
+	City            string     `json:"city"`
+	State           string     `json:"state"`
+	Pincode         string     `json:"pincode"`
+	Phone           string     `json:"phone"`
+	Email           string     `json:"email"`
+	LogoURL         string     `json:"logo_url"`
+	LogoAspectRatio string     `json:"logo_aspect_ratio" gorm:"default:'square'"`
+	SignatureURL    string     `json:"signature_url"`
+	StateCode       string     `json:"state_code"`
+	BankName        pii.String `json:"bank_name"`
+	AccountNumber   pii.String `json:"account_number"`
+	IFSCCode        pii.String `json:"ifsc_code"`
+	UPIID           pii.String `json:"upi_id"`
 	// Label printing settings
 	LabelPaperSize    string  `json:"label_paper_size" gorm:"default:'A4'"`
 	LabelSheetPreset  string  `json:"label_sheet_preset" gorm:"default:'48.5x25.4'"`
@@ -1622,8 +1624,11 @@ type PaymentMethodAccountMap struct {
 }
 
 type Staff struct {
-	ID            uuid.UUID      `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
-	UserID        uuid.UUID      `json:"user_id" gorm:"type:uuid;not null;index"`
+	ID     uuid.UUID `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
+	UserID uuid.UUID `json:"user_id" gorm:"type:uuid;not null;index;uniqueIndex:idx_staff_login,priority:1"`
+	// LoginUserID is the account this person signs in with. It opens their own
+	// attendance and pay under My Work; an account has one record per store.
+	LoginUserID   *uuid.UUID     `json:"login_user_id,omitempty" gorm:"type:uuid;uniqueIndex:idx_staff_login,priority:2,where:login_user_id IS NOT NULL AND deleted_at IS NULL"`
 	Name          string         `json:"name" gorm:"not null"`
 	Phone         string         `json:"phone"`
 	Email         string         `json:"email"`
@@ -1634,10 +1639,10 @@ type Staff struct {
 	Salary        float64        `json:"salary" gorm:"default:0"`
 	SalaryType    string         `json:"salary_type" gorm:"default:'monthly'"` // monthly, daily, hourly
 	BankName      string         `json:"bank_name"`
-	AccountNumber string         `json:"account_number"`
-	IFSCCode      string         `json:"ifsc_code"`
-	AadharNumber  string         `json:"aadhar_number"`
-	PANNumber     string         `json:"pan_number"`
+	AccountNumber pii.String     `json:"account_number"`
+	IFSCCode      pii.String     `json:"ifsc_code"`
+	AadharNumber  pii.String     `json:"aadhar_number"`
+	PANNumber     pii.String     `json:"pan_number"`
 	IsActive      bool           `json:"is_active" gorm:"default:true"`
 	Notes         string         `json:"notes"`
 	CreatedAt     time.Time      `json:"created_at"`
@@ -1784,6 +1789,28 @@ type StaffAdvancePayment struct {
 	CreatedAt             time.Time      `json:"created_at"`
 	UpdatedAt             time.Time      `json:"updated_at"`
 	DeletedAt             gorm.DeletedAt `json:"deleted_at,omitempty" gorm:"index"`
+}
+
+// StaffAdvanceRequest is a staff member asking for a salary advance. Approving
+// it creates the StaffAdvancePayment that pays it out.
+type StaffAdvanceRequest struct {
+	ID             uuid.UUID            `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
+	UserID         uuid.UUID            `json:"user_id" gorm:"type:uuid;not null;index"`
+	StaffID        uuid.UUID            `json:"staff_id" gorm:"type:uuid;not null;index"`
+	Staff          Staff                `json:"staff,omitempty" gorm:"foreignKey:StaffID"`
+	Amount         float64              `json:"amount" gorm:"not null"`
+	Reason         string               `json:"reason"`
+	Status         string               `json:"status" gorm:"not null;default:'pending';index"` // pending, approved, rejected, withdrawn
+	ApprovedAmount float64              `json:"approved_amount" gorm:"default:0"`
+	ReviewNote     string               `json:"review_note"`
+	ReviewedByID   *uuid.UUID           `json:"reviewed_by_id,omitempty" gorm:"type:uuid"`
+	ReviewedByName string               `json:"reviewed_by_name"`
+	ReviewedAt     *time.Time           `json:"reviewed_at,omitempty"`
+	AdvanceID      *uuid.UUID           `json:"advance_id,omitempty" gorm:"type:uuid;index"`
+	Advance        *StaffAdvancePayment `json:"advance,omitempty" gorm:"foreignKey:AdvanceID"`
+	CreatedAt      time.Time            `json:"created_at"`
+	UpdatedAt      time.Time            `json:"updated_at"`
+	DeletedAt      gorm.DeletedAt       `json:"deleted_at,omitempty" gorm:"index"`
 }
 
 // StaffExtraAmount is an extra amount tracked against a staff member beyond

@@ -785,6 +785,8 @@ func SetupRoutes(r *gin.Engine) {
 		staff.DELETE("/:id", controllers.DeleteStaff)
 		staff.GET("/:id/balance", controllers.GetStaffBalance)
 		staff.GET("/balances", controllers.GetStaffBalances)
+		staff.GET("/login-accounts", controllers.GetStaffLoginAccounts)
+		staff.PUT("/:id/login", controllers.SetStaffLogin)
 
 		// Staff Deductions routes
 		staff.GET("/deductions", controllers.GetStaffDeductions)
@@ -806,6 +808,11 @@ func SetupRoutes(r *gin.Engine) {
 		staff.POST("/advances/:id/cancel", controllers.CancelStaffAdvance)
 		staff.DELETE("/advances/:id", controllers.DeleteStaffAdvancePayment)
 
+		// Salary advances staff asked for from My Work
+		staff.GET("/advance-requests", controllers.GetAdvanceRequests)
+		staff.POST("/advance-requests/:id/approve", controllers.ApproveAdvanceRequest)
+		staff.POST("/advance-requests/:id/reject", controllers.RejectAdvanceRequest)
+
 		// Staff Extra Amounts routes
 		staff.GET("/extras", controllers.GetStaffExtraAmounts)
 		staff.GET("/extras/next-number", controllers.GetNextExtraNumber)
@@ -814,6 +821,22 @@ func SetupRoutes(r *gin.Engine) {
 		staff.PUT("/extras/:id", controllers.UpdateStaffExtraAmount)
 		staff.POST("/extras/:id/redeem", controllers.RedeemStaffExtra)
 		staff.DELETE("/extras/:id", controllers.DeleteStaffExtraAmount)
+	}
+
+	// My Work: the caller's own attendance and pay
+	myWork := r.Group("/api/v1/my-work")
+	myWork.Use(middleware.AuthRequired())
+	{
+		myWork.GET("", controllers.GetMyWork)
+		myWork.GET("/attendance", controllers.GetMyAttendance)
+		myWork.POST("/attendance", controllers.MarkMyAttendance)
+		myWork.POST("/attendance/check-out", controllers.CheckOutMyAttendance)
+		myWork.GET("/salary", controllers.GetMySalary)
+		myWork.GET("/payroll", controllers.GetMyPayrolls)
+		myWork.GET("/advances", controllers.GetMyAdvances)
+		myWork.GET("/advance-requests", controllers.GetMyAdvanceRequests)
+		myWork.POST("/advance-requests", controllers.CreateMyAdvanceRequest)
+		myWork.POST("/advance-requests/:id/withdraw", controllers.WithdrawMyAdvanceRequest)
 	}
 
 	// Attendance routes

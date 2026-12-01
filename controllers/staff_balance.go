@@ -186,6 +186,21 @@ func activeDeductions(userID, staffID uuid.UUID) []models.StaffDeduction {
 	return deductions
 }
 
+// loadStaffBalance reads one staff member's records and computes the balance.
+func loadStaffBalance(staff models.Staff) staffBalance {
+	var payrolls []models.Payroll
+	utils.DB.Where("user_id = ? AND staff_id = ?", staff.UserID, staff.ID).
+		Order("start_date ASC").
+		Find(&payrolls)
+
+	var attendances []models.Attendance
+	utils.DB.Where("user_id = ? AND staff_id = ?", staff.UserID, staff.ID).Find(&attendances)
+
+	extrasAdd, extrasDeduct := pendingExtras(staff.UserID, staff.ID)
+	return computeStaffBalance(staff, payrolls, attendances, pendingAdvances(staff.UserID, staff.ID),
+		activeDeductions(staff.UserID, staff.ID), extrasAdd, extrasDeduct)
+}
+
 // GetStaffBalance returns the balance for one staff member.
 // GET /staff/:id/balance
 func GetStaffBalance(c *gin.Context) {
@@ -202,16 +217,7 @@ func GetStaffBalance(c *gin.Context) {
 		return
 	}
 
-	var payrolls []models.Payroll
-	utils.DB.Where("user_id = ? AND staff_id = ?", userID, staffID).
-		Order("start_date ASC").
-		Find(&payrolls)
-
-	var attendances []models.Attendance
-	utils.DB.Where("user_id = ? AND staff_id = ?", userID, staffID).Find(&attendances)
-
-	extrasAdd, extrasDeduct := pendingExtras(userID, staffID)
-	result := computeStaffBalance(staff, payrolls, attendances, pendingAdvances(userID, staffID), activeDeductions(userID, staffID), extrasAdd, extrasDeduct)
+	result := loadStaffBalance(staff)
 
 	c.JSON(http.StatusOK, gin.H{
 		"staff_id":               staffID,

@@ -69,7 +69,8 @@ func maskFor(a utils.Access, fullPath, purpose string) fieldMask {
 		m.stockValue = m.stockValue || (m.cost && strings.HasPrefix(fullPath, p))
 	}
 	// Payroll screens are about salaries and have their own permissions.
-	m.salary = m.salary && !strings.HasPrefix(fullPath, "/api/v1/payroll")
+	// So does My Work, which only ever shows the caller's own.
+	m.salary = m.salary && !strings.HasPrefix(fullPath, "/api/v1/payroll") && !strings.HasPrefix(fullPath, "/api/v1/my-work")
 	return m
 }
 

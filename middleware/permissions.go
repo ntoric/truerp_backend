@@ -281,6 +281,20 @@ GET /partners/*: profit_distribution.read profit_distribution.manage
 GET /profit-distributions/*: profit_distribution.read profit_distribution.manage
 * /profit-distributions/*: profit_distribution.manage
 
+GET /my-work: my_work.attendance my_work.mark my_work.salary my_work.payroll my_work.advances my_work.request
+GET /my-work/attendance: my_work.attendance
+POST /my-work/attendance: my_work.mark
+POST /my-work/attendance/check-out: my_work.mark
+GET /my-work/salary: my_work.salary
+GET /my-work/payroll: my_work.payroll
+GET /my-work/advances: my_work.advances
+GET /my-work/advance-requests: my_work.request my_work.advances
+POST /my-work/advance-requests: my_work.request
+POST /my-work/advance-requests/:id/withdraw: my_work.request
+
+GET /staff/login-accounts: staff.update+staff.salary
+PUT /staff/:id/login: staff.update+staff.salary
+* /staff/advance-requests/*: payroll.advances
 GET /staff/balances: payroll.read payroll.run payroll.advances staff.salary
 GET /staff/:id/balance: payroll.read payroll.run payroll.advances staff.salary
 GET /staff/deductions/*: payroll.read payroll.run payroll.advances staff.salary
