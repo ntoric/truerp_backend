@@ -54,7 +54,8 @@ var permissionContract = map[string]string{
 	"inventory.read":    "body", "inventory.adjust": "POST /inventory/stocks/adjust", "inventory.transfer": "POST /inventory/transfers",
 	"warehouses.manage": "POST /warehouses",
 	"cash_bank.read":    "body", "cash_bank.manage": "POST /cash-bank/transactions/add",
-	"accounting.read": "body", "accounting.manage": "POST /accounting/journal",
+	"cash_bank.delete": "DELETE /cash-bank/transactions/:id",
+	"accounting.read":  "body", "accounting.manage": "POST /accounting/journal",
 	"profit_distribution.read": "body", "profit_distribution.manage": "POST /partners",
 	"reports.read": "GET /reports/sales", "reports.profit": "GET /dashboard/profit-loss-report", "reports.export": "body",
 	"gst.read": "body", "gst.file": "POST /gst/filing", "einvoice.manage": "POST /gst/einvoice/generate",
@@ -62,7 +63,7 @@ var permissionContract = map[string]string{
 	"staff.salary":    "body",
 	"attendance.read": "body", "attendance.mark": "POST /attendance", "attendance.reminders": "PUT /settings/attendance-reminder",
 	"payroll.read": "body", "payroll.run": "POST /payroll", "payroll.advances": "POST /staff/advances",
-	"pos.use": "POST /pos/sessions", "pos.sessions": "GET /pos/sessions", "pos.close_any": "body",
+	"pos.use": "POST /pos/sessions", "pos.sessions": "GET /pos/sessions", "pos.close_any": "body", "pos.cost_price": "body",
 	"marketing.read": "body", "marketing.send": "POST /marketing/campaigns", "marketing.channels": "body",
 	"loyalty.read": "body", "loyalty.redeem": "body", "loyalty.manage": "PUT /loyalty/settings",
 	"b2b_shop.manage": "PUT /b2b-shop/settings", "b2b_orders.read": "body", "b2b_orders.manage": "PUT /b2b-shop/orders/:id",
@@ -308,6 +309,35 @@ func TestBodyPermissions(t *testing.T) {
 		t.Errorf("hidden values were overwritten: cost=%v balance=%v salary=%v", product.PurchasePrice, party.Balance, staff.Salary)
 	}
 
+	// Totals and filters reveal balances too. A refused filter must not turn
+	// a bulk action into one on every party.
+	hides("parties.balances", "GET /parties/stats", "to_collect", 500)
+	refused("parties.balances", "GET /parties?balance=to_collect", nil)
+	f.grantExcept("parties.balances")
+	if w := f.call("POST /parties/bulk/delete", gin.H{"all_matching": true, "filters": gin.H{"balance": "to_pay"}}); w.Code != 403 {
+		t.Errorf("bulk delete by balance = %d, want 403", w.Code)
+	}
+	if err := f.db.First(&models.Party{}, "id = ?", party.ID).Error; err != nil {
+		t.Errorf("party was deleted: %v", err)
+	}
+
+	// Stock values and sorting reveal cost too.
+	f.db.Create(&models.InventoryStock{ID: uuid.New(), UserID: uid, ProductID: product.ID, Quantity: 10, AvailableQty: 10, AverageCost: 60})
+	hides("products.cost_price", "GET /inventory/stats", "total_value", 600)
+	for i, p := range []struct {
+		name string
+		cost float64
+	}{{"Cheap", 5}, {"Dear", 900}} {
+		f.db.Create(&models.Product{ID: uuid.New(), UserID: uid, Name: p.name, ItemCode: p.name, PurchasePrice: p.cost, SalePrice: 10,
+			IsActive: true, CreatedAt: now.Add(time.Duration(i) * time.Hour)})
+	}
+	f.grantExcept("products.cost_price")
+	asc := f.call("GET /products?sort=purchase_price&order=asc", nil).Body.String()
+	desc := f.call("GET /products?sort=purchase_price&order=desc", nil).Body.String()
+	if strings.Index(asc, "Cheap") < strings.Index(asc, "Dear") != (strings.Index(desc, "Cheap") < strings.Index(desc, "Dear")) {
+		t.Error("sorting by cost reveals the order of costs")
+	}
+
 	// Dashboard totals.
 	f.db.Create(&models.Invoice{ID: uuid.New(), UserID: uid, PartyID: party.ID, InvoiceNumber: "T1", Date: now, Status: "paid", TotalAmount: 700, AmountPaid: 700})
 	hides("dashboard.financials", "GET /dashboard/stats", "total_sales", func() float64 {
@@ -353,4 +383,81 @@ func TestUserManagementCannotEscalate(t *testing.T) {
 			t.Errorf("%s = %d, want 403", route, w.Code)
 		}
 	}
+}
+
+func TestCashTransactionDeletePermission(t *testing.T) {
+	f := newPermFixture(t)
+	owner := f.store.OwnerUserID
+
+	// Only super admins have it until someone grants it.
+	var roles []models.Role
+	f.db.Preload("Permissions").Find(&roles, "user_id = ?", owner)
+	for _, role := range roles {
+		for _, p := range role.Permissions {
+			if p.Name == "cash_bank.delete" && role.SystemKey != utils.RoleKeySuperAdmin {
+				t.Errorf("%s gets cash_bank.delete by default", role.Name)
+			}
+		}
+	}
+
+	account := models.BankAccount{ID: uuid.New(), UserID: owner, AccountName: "Main", Balance: 500, IsActive: true}
+	txn := models.CashTransaction{ID: uuid.New(), UserID: owner, AccountID: &account.ID, TransactionType: "add", Amount: 200, Date: time.Now()}
+	for _, m := range []interface{}{&account, &txn} {
+		if err := f.db.Create(m).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	route := "DELETE /cash-bank/transactions/" + txn.ID.String()
+	f.grant("cash_bank.read", "cash_bank.manage")
+	if w := f.call(route, nil); w.Code != 403 {
+		t.Fatalf("without cash_bank.delete = %d, want 403", w.Code)
+	}
+	f.grant("cash_bank.read", "cash_bank.delete")
+	if w := f.call(route, nil); w.Code != 200 {
+		t.Fatalf("with cash_bank.delete = %d %s", w.Code, w.Body.String())
+	}
+	f.db.First(&account, "id = ?", account.ID)
+	if account.Balance != 300 {
+		t.Errorf("balance = %v, want 300", account.Balance)
+	}
+	if w := f.call("DELETE /cash-bank/accounts/"+account.ID.String(), nil); w.Code != 403 {
+		t.Errorf("cash_bank.delete also deletes accounts: %d", w.Code)
+	}
+}
+
+func TestPOSCostPermission(t *testing.T) {
+	f := newPermFixture(t)
+	owner := f.store.OwnerUserID
+	product := models.Product{ID: uuid.New(), UserID: owner, Name: "Soap", ItemCode: "S1", PurchasePrice: 61.5, SalePrice: 100, IsActive: true}
+	draft := models.POSDraft{ID: uuid.New(), UserID: owner, Title: "Hold", IsActive: true,
+		CartData: `{"items":[{"quantity":2,"product":{"name":"Soap","purchase_price":61.5,"sale_price":100}}]}`}
+	for _, m := range []interface{}{&product, &draft} {
+		if err := f.db.Create(m).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	const pos, list, drafts = "GET /products?for=pos", "GET /products", "GET /pos/drafts"
+	check := func(route string, want bool) {
+		t.Helper()
+		w := f.call(route, nil)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "Soap") {
+			t.Fatalf("%s = %d %s", route, w.Code, w.Body.String())
+		}
+		if got := strings.Contains(w.Body.String(), "61.5"); got != want {
+			t.Errorf("%s shows cost = %v, want %v: %s", route, got, want, w.Body.String())
+		}
+	}
+	f.grant("pos.use")
+	check(pos, false)
+	check(drafts, false)
+	f.grant("pos.use", "pos.cost_price")
+	check(pos, true)
+	check(drafts, true)
+	check(list, false)
+	f.grant("pos.use", "products.cost_price")
+	check(pos, false)
+	check(drafts, false)
+	check(list, true)
+	f.grant("products.read", "pos.cost_price") // can't open the POS
+	check(pos, false)
 }

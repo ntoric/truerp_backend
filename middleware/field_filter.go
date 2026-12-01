@@ -14,9 +14,15 @@ import (
 // rather than removed so clients can keep formatting them; the update handlers
 // ignore them from the same callers, so a saved form can't write the zero back.
 var (
+	// Stock values divide by quantity into the cost. Their names are common, so
+	// they count as costs only on stock screens.
+	stockValueFields = map[string]bool{
+		"value": true, "total_value": true, "opening_value": true, "closing_value": true, "change_value": true,
+		"opening_stock": true, "closing_stock": true, "stock_change": true, "cogs": true, "profit": true, "margin_pct": true,
+	}
 	costFields = map[string]bool{
 		"cost_price": true, "purchase_price": true, "average_cost": true, "avg_cost": true,
-		"unit_cost": true, "purchase_cost": true, "cost_amount": true, "stock_value": true,
+		"unit_cost": true, "purchase_cost": true, "cost_amount": true, "stock_value": true, "inventory_value": true,
 	}
 	balanceFields = map[string]bool{"balance": true, "opening_balance": true}
 	salaryFields  = map[string]bool{
@@ -33,16 +39,34 @@ var costVisiblePaths = []string{
 	"/api/v1/dashboard/invoice-profit", "/api/v1/dashboard/profit-loss",
 }
 
-type fieldMask struct{ cost, balance, salary bool }
+var stockValuePaths = []string{
+	"/api/v1/inventory", "/api/v1/warehouses", "/api/v1/dashboard/stock-report", "/api/v1/reports/inventory",
+	"/api/v1/reports/products", "/api/v1/reports/categories",
+}
 
-func maskFor(a utils.Access, fullPath string) fieldMask {
+type fieldMask struct{ cost, balance, salary, stockValue bool }
+
+// costPermission is the permission that shows costs on a request. The POS has
+// its own; it asks for its product list with ?for=pos.
+func costPermission(a utils.Access, fullPath, purpose string) string {
+	if strings.HasPrefix(fullPath, "/api/v1/pos/") ||
+		(fullPath == "/api/v1/products" && purpose == "pos" && a.CanAny("pos.use")) {
+		return "pos.cost_price"
+	}
+	return "products.cost_price"
+}
+
+func maskFor(a utils.Access, fullPath, purpose string) fieldMask {
 	m := fieldMask{
-		cost:    !a.CanAny("products.cost_price"),
+		cost:    !a.CanAny(costPermission(a, fullPath, purpose)),
 		balance: !a.CanAny("parties.balances"),
 		salary:  !a.CanAny("staff.salary"),
 	}
 	for _, p := range costVisiblePaths {
 		m.cost = m.cost && !strings.HasPrefix(fullPath, p)
+	}
+	for _, p := range stockValuePaths {
+		m.stockValue = m.stockValue || (m.cost && strings.HasPrefix(fullPath, p))
 	}
 	// Payroll screens are about salaries and have their own permissions.
 	m.salary = m.salary && !strings.HasPrefix(fullPath, "/api/v1/payroll")
@@ -62,8 +86,20 @@ func (m fieldMask) apply(v interface{}) bool {
 	case map[string]interface{}:
 		_, isParty := t["party_type"]
 		_, isStaff := t["salary_type"]
+		_, isMovement := t["unit_cost"]
 		for k, e := range t {
-			hide := (m.cost && costFields[k]) || (m.balance && isParty && balanceFields[k]) || (m.salary && isStaff && salaryFields[k])
+			// POS drafts keep their cart as a JSON string.
+			if s, ok := e.(string); ok && k == "cart_data" {
+				masked, err := m.applyString(s)
+				if err != nil {
+					masked = "[]" // never pass unchecked data through
+				}
+				changed = changed || masked != s
+				t[k] = masked
+				continue
+			}
+			hide := (m.cost && costFields[k]) || (m.balance && isParty && balanceFields[k]) || (m.salary && isStaff && salaryFields[k]) ||
+				(m.stockValue && (stockValueFields[k] || (isMovement && k == "total")))
 			if !hide {
 				changed = m.apply(e) || changed
 				continue
@@ -80,6 +116,21 @@ func (m fieldMask) apply(v interface{}) bool {
 		}
 	}
 	return changed
+}
+
+// applyString masks a JSON document held in a string.
+func (m fieldMask) applyString(s string) (string, error) {
+	dec := json.NewDecoder(strings.NewReader(s))
+	dec.UseNumber()
+	var v interface{}
+	if err := dec.Decode(&v); err != nil {
+		return "", err
+	}
+	if !m.apply(v) {
+		return s, nil
+	}
+	out, err := json.Marshal(v)
+	return string(out), err
 }
 
 type maskingWriter struct {
@@ -135,7 +186,7 @@ func (w *maskingWriter) flush() {
 // maskFields wraps the response writer when the caller may not see some
 // fields. Call the returned function after the handlers have run.
 func maskFields(c *gin.Context, a utils.Access) func() {
-	m := maskFor(a, c.FullPath())
+	m := maskFor(a, c.FullPath(), c.Query("for"))
 	if a.All || !m.any() {
 		return func() {}
 	}

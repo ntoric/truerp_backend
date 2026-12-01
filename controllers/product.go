@@ -110,7 +110,11 @@ func GetProducts(c *gin.Context) {
 		dir = "ASC"
 	}
 	findQuery := query.Session(&gorm.Session{})
-	switch c.Query("sort") {
+	sortBy := c.Query("sort")
+	if sortBy == "purchase_price" && !utils.Can(c, "products.cost_price") {
+		sortBy = "" // the order alone would rank items by cost
+	}
+	switch sortBy {
 	case "name":
 		findQuery = findQuery.Order("LOWER(name) " + dir)
 	case "category":

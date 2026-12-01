@@ -56,3 +56,11 @@ func savedUnitPrice(userID uuid.UUID, productID *uuid.UUID, price float64, exist
 	}
 	return product.SalePrice == 0 || same(product.SalePrice) || same(product.SalePrice/(1+product.TaxRate/100))
 }
+
+// mayFilterByBalance refuses a party balance filter from callers who can't see
+// balances, since the matches alone tell who owes what. It refuses rather than
+// ignoring the filter so a bulk action never reaches more parties than asked.
+func mayFilterByBalance(c *gin.Context, balance string) bool {
+	return balance == "" || balance == "all" ||
+		requirePermission(c, "You don't have permission to see party balances", "parties.balances")
+}

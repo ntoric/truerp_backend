@@ -747,7 +747,7 @@ func SetupRoutes(r *gin.Engine) {
 		cashBank.POST("/transactions/add", controllers.AddMoney)
 		cashBank.POST("/transactions/reduce", controllers.ReduceMoney)
 		cashBank.POST("/transactions/transfer", controllers.TransferMoney)
-		cashBank.DELETE("/transactions/:id", middleware.SuperAdminRequired(), controllers.DeleteCashTransaction)
+		cashBank.DELETE("/transactions/:id", middleware.SensitiveRoute(), controllers.DeleteCashTransaction)
 	}
 
 	// Partner routes (profit sharing)

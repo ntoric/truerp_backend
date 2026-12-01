@@ -765,7 +765,7 @@ func b2bOrderDetailResponse(order *models.B2BOrder) gin.H {
 	var party models.Party
 	partyInfo := gin.H(nil)
 	if utils.DB.Where("id = ? AND user_id = ?", order.PartyID, order.UserID).First(&party).Error == nil {
-		partyInfo = gin.H{"id": party.ID, "name": party.Name, "phone": party.Phone, "balance": party.Balance, "gstin": party.GSTIN}
+		partyInfo = gin.H{"id": party.ID, "name": party.Name, "phone": party.Phone, "party_type": party.PartyType, "balance": party.Balance, "gstin": party.GSTIN}
 	}
 	var quotationInfo, invoiceInfo gin.H
 	if order.QuotationID != nil {

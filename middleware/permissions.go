@@ -272,6 +272,7 @@ DELETE /debit-notes/:id: debit_notes.delete
 GET /cash-bank/accounts: cash_bank.read cash_bank.manage payments.create payment_outs.create expenses.create expenses.update payroll.run payroll.advances $sell $buy
 GET /cash-bank/payment-method-mappings: cash_bank.read cash_bank.manage payments.create payment_outs.create expenses.create expenses.update payroll.run payroll.advances $sell $buy
 GET /cash-bank/*: cash_bank.read cash_bank.manage
+DELETE /cash-bank/transactions/:id: cash_bank.delete
 * /cash-bank/*: cash_bank.manage
 
 GET /partners/*: profit_distribution.read profit_distribution.manage

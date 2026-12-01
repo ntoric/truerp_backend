@@ -187,3 +187,38 @@ func TestSeedPermissionsGrantsNewPermissionsToSystemRoles(t *testing.T) {
 		t.Error("staff received a permission outside its template")
 	}
 }
+
+func TestSeedPermissionsSplit(t *testing.T) {
+	db := openRBACTestDB(t)
+	SeedPermissions(db)
+	owner := uuid.New()
+	EnsureDefaultRoles(db, owner)
+
+	// Before the split: the manager lost cost prices and a custom role has them.
+	var old, split models.Permission
+	db.Where("name = ?", "products.cost_price").First(&old)
+	db.Where("name = ?", "pos.cost_price").First(&split)
+	db.Exec("DELETE FROM role_permissions WHERE permission_id = ?", split.ID)
+	db.Delete(&split)
+	var manager models.Role
+	db.First(&manager, "user_id = ? AND system_key = ?", owner, RoleKeyManager)
+	db.Model(&manager).Association("Permissions").Delete(&old)
+	custom := models.Role{ID: uuid.New(), UserID: owner, Name: "Senior cashier", IsActive: true}
+	db.Create(&custom)
+	db.Model(&custom).Association("Permissions").Append(&old)
+
+	SeedPermissions(db)
+
+	has := func(id uuid.UUID) bool {
+		var n int64
+		db.Table("role_permissions").Joins("JOIN permissions ON permissions.id = role_permissions.permission_id").
+			Where("role_id = ? AND permissions.name = ?", id, "pos.cost_price").Count(&n)
+		return n == 1
+	}
+	if has(manager.ID) {
+		t.Error("manager gained pos.cost_price")
+	}
+	if !has(custom.ID) || !rolePermNames(t, db, owner, RoleKeyAdmin)["pos.cost_price"] {
+		t.Error("a role with cost prices lost them in the POS")
+	}
+}
