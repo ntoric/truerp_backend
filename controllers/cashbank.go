@@ -197,9 +197,20 @@ func GetCashTransactions(c *gin.Context) {
 		}
 	}
 
-	// Filter by transaction type
+	// Filter by transaction type: a single type or a comma-separated list
+	// (e.g. "add,transfer_in").
 	if transType := c.Query("transaction_type"); transType != "" {
-		query = query.Where("transaction_type = ?", transType)
+		types := make([]string, 0, 4)
+		for _, t := range strings.Split(transType, ",") {
+			if t = strings.TrimSpace(t); t != "" {
+				types = append(types, t)
+			}
+		}
+		if len(types) == 1 {
+			query = query.Where("transaction_type = ?", types[0])
+		} else if len(types) > 1 {
+			query = query.Where("transaction_type IN ?", types)
+		}
 	}
 
 	// Filter by unlinked transactions

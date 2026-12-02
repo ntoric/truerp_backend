@@ -861,7 +861,7 @@ type StockEntry struct {
 	ProductID      *uuid.UUID     `json:"product_id" gorm:"type:uuid;index"` // Optional link to product
 	Product        Product        `json:"product,omitempty" gorm:"foreignKey:ProductID"`
 	OutletID       uuid.UUID      `json:"outlet_id" gorm:"type:uuid"`
-	EntryType      string         `json:"entry_type" gorm:"not null"` // purchase, sale, adjustment, transfer, opening
+	EntryType      string         `json:"entry_type" gorm:"not null"` // purchase, sale, adjustment, transfer, opening, consumption
 	Quantity       float64        `json:"quantity" gorm:"default:0"`
 	BalanceQty     float64        `json:"balance_qty" gorm:"default:0"`
 	CostPrice      float64        `json:"cost_price" gorm:"default:0"`
@@ -872,6 +872,7 @@ type StockEntry struct {
 	ReferenceID    uuid.UUID      `json:"reference_id" gorm:"type:uuid"` // invoice_id, po_id, etc.
 	ReferenceType  string         `json:"reference_type"`                // invoice, purchase_order, etc.
 	Notes          string         `json:"notes"`
+	Purpose        string         `json:"purpose,omitempty"`             // why stock was consumed (consumption entries)
 	ApprovalStatus string         `json:"approval_status" gorm:"default:'approved';index"` // pending, approved, rejected
 	ApprovedBy     *uuid.UUID     `json:"approved_by,omitempty" gorm:"type:uuid"`
 	ApprovedAt     *time.Time     `json:"approved_at,omitempty"`

@@ -344,7 +344,8 @@
           "description": "Bank account ID; omit for cash-in-hand"
         },
         "transaction_type": {
-          "type": "string"
+          "type": "string",
+          "description": "One type or a comma-separated list, e.g. add,transfer_in (add, reduce, transfer_in, transfer_out, expense, payroll, profit_distribution)"
         },
         "unlinked": {
           "type": "boolean",

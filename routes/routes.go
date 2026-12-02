@@ -349,6 +349,11 @@ func SetupRoutes(r *gin.Engine) {
 		inventory.POST("/transfers/:id/receive", controllers.ReceiveStockTransfer)
 
 		// Inventory Stock Management
+		inventory.GET("/consumptions", controllers.GetStockConsumptions)
+		inventory.GET("/consumptions/purposes", controllers.GetConsumptionPurposes)
+		inventory.GET("/consumptions/usage", controllers.GetStockUsageReport)
+		inventory.POST("/consumptions", controllers.CreateStockConsumption)
+		inventory.DELETE("/consumptions/:id", controllers.DeleteStockConsumption)
 		inventory.GET("/stocks", controllers.GetInventoryStocks)
 		inventory.GET("/stocks/products/:id", controllers.GetProductStock)
 		inventory.GET("/stocks/search", controllers.SearchByItemCode)
@@ -1307,11 +1312,15 @@ func SetupRoutes(r *gin.Engine) {
 	// Public Downloads page (mobile and desktop apps): anyone can read it,
 	// super admins manage what it offers.
 	r.GET("/api/v1/downloads", middleware.RateLimitByIP(120, time.Minute), controllers.GetPublicAppDownloads)
+	// In-app update check for the TruERP mobile app (public: works signed out).
+	r.GET("/api/v1/app-update", middleware.RateLimitByIP(120, time.Minute), controllers.GetPublicAppUpdate)
 	adminDownloads := r.Group("/api/v1/admin/downloads")
 	adminDownloads.Use(middleware.AuthRequired(), middleware.SuperAdminRequired())
 	{
 		adminDownloads.GET("", controllers.AdminGetAppDownloads)
 		adminDownloads.PUT("/settings", controllers.AdminUpdateAppDownloadSettings)
+		adminDownloads.PUT("/update-check", controllers.AdminUpdateAppUpdateSettings)
+		adminDownloads.POST("/update-check/test", controllers.AdminTestAppUpdate)
 		adminDownloads.POST("/releases", controllers.AdminCreateAppRelease)
 		adminDownloads.PUT("/releases/:id", controllers.AdminUpdateAppRelease)
 		adminDownloads.DELETE("/releases/:id", controllers.AdminDeleteAppRelease)

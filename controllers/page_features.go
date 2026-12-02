@@ -19,6 +19,8 @@ var defaultPageFeatureKeys = []string{
 	"/products",
 	"/inventory",
 	"/inventory/movements",
+	"/inventory/expired",
+	"/inventory/consumption",
 	"/warehouses",
 	"/purchase-invoices",
 	"/purchase-returns",

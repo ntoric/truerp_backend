@@ -42,6 +42,8 @@ func GetInvoices(c *gin.Context) {
 	if partyID != "" {
 		query = query.Where("party_id = ?", partyID)
 	}
+	// Filter by payment method (cash, upi, card, …)
+	query = filterInvoicesByPaymentMode(query, c.Query("payment_mode"))
 	// Date range (day-inclusive: timestamps later on the `to` day still match)
 	if from := c.Query("from"); from != "" {
 		query = query.Where(utils.SQLDateGTE("date"), from)
@@ -1070,6 +1072,33 @@ func GetNextInvoiceNumber(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"invoice_number": allocateUniqueInvoiceNumber(userID, "")})
 }
 
+// filterInvoicesByPaymentMode narrows an invoices query to those settled
+// (fully or partly) with the given payment method. It mirrors
+// attachInvoicePaymentSplitsList: active payment records are the source of
+// truth, and the invoice's own payment_mode is the fallback for invoices
+// whose payment was recorded without a Payment row. A blank mode on either
+// side counts as cash. "unpaid" matches invoices with nothing received.
+func filterInvoicesByPaymentMode(db *gorm.DB, mode string) *gorm.DB {
+	mode = strings.ToLower(strings.TrimSpace(mode))
+	if mode == "" {
+		return db
+	}
+	const activePayments = `SELECT 1 FROM payments p WHERE p.invoice_id = invoices.id
+		AND COALESCE(p.status, '') != 'cancelled' AND p.deleted_at IS NULL
+		AND (COALESCE(p.amount_received, 0) - COALESCE(p.payment_in_discount, 0)) > 0.009`
+	if mode == paymentMethodUnpaid {
+		return db.Where("COALESCE(invoices.amount_paid, 0) <= 0.009 AND NOT EXISTS ("+activePayments+")")
+	}
+	normalized := func(col string) string {
+		return "COALESCE(NULLIF(LOWER(TRIM(COALESCE(" + col + ", ''))), ''), 'cash')"
+	}
+	return db.Where(
+		"EXISTS ("+activePayments+" AND "+normalized("p.mode")+" = ?)"+
+			" OR (NOT EXISTS ("+activePayments+") AND COALESCE(invoices.amount_paid, 0) > 0.009 AND "+normalized("invoices.payment_mode")+" = ?)",
+		mode, mode,
+	)
+}
+
 func invoiceListFilters(c *gin.Context) func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		if from := c.Query("from"); from != "" {
@@ -1084,7 +1113,7 @@ func invoiceListFilters(c *gin.Context) func(*gorm.DB) *gorm.DB {
 		if partyID := c.Query("party_id"); partyID != "" {
 			db = db.Where("party_id = ?", partyID)
 		}
-		return db
+		return filterInvoicesByPaymentMode(db, c.Query("payment_mode"))
 	}
 }
 

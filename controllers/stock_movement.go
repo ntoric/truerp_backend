@@ -122,6 +122,7 @@ var movementTypeLabels = map[string]string{
 	"opening":          "Opening Stock",
 	"adjustment":       "Adjustment",
 	"transfer":         "Transfer",
+	"consumption":      "Consumption",
 	untrackedEntryType: "Untracked Stock",
 }
 

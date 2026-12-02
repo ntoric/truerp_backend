@@ -15,9 +15,18 @@ type AppDownloadSettings struct {
 	Title     string    `json:"title" gorm:"size:120"`
 	Subtitle  string    `json:"subtitle" gorm:"type:text"`
 	// UnavailableMessage is shown while the page is switched off.
-	UnavailableMessage string    `json:"unavailable_message" gorm:"type:text"`
-	CreatedAt          time.Time `json:"-"`
-	UpdatedAt          time.Time `json:"-"`
+	UnavailableMessage string `json:"unavailable_message" gorm:"type:text"`
+
+	// In-app update checks for the TruERP mobile app. When UpdateCheckEnabled
+	// is on, the app asks GET /api/v1/app-update and offers a download if a
+	// newer version exists. UpdateCheckURL points at a JSON manifest; when it
+	// is empty the newest published release below is used instead.
+	UpdateCheckEnabled bool   `json:"update_check_enabled"`
+	UpdateCheckURL     string `json:"update_check_url" gorm:"type:text"`
+	// Versions below this must update: the app's popup can't be dismissed.
+	UpdateMinVersion string    `json:"update_min_version" gorm:"size:40"`
+	CreatedAt        time.Time `json:"-"`
+	UpdatedAt        time.Time `json:"-"`
 }
 
 // AppRelease is a version of a mobile or desktop app offered on the public

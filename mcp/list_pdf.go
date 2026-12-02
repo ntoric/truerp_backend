@@ -81,7 +81,7 @@ var listEntities = map[string]listEntity{
 		col("name", "Name", colText, 2.6), col("party_type", "Type", colText, 0.9), col("phone", "Phone", colText, 1.2), col("gstin", "GSTIN", colText, 1.6),
 		col("city", "City", colText, 1.1), col("category", "Category", colText, 1.1), withTotal(col("balance", "Balance", colMoney, 1.3)),
 	}},
-	"invoices": {Title: "Sales invoices", Path: "/api/v1/invoices", Key: "invoices", Filters: []string{"status", "party_id", "search", "from", "to", "sort", "order"}, Columns: []listColumn{
+	"invoices": {Title: "Sales invoices", Path: "/api/v1/invoices", Key: "invoices", Filters: []string{"status", "party_id", "payment_mode", "search", "from", "to", "sort", "order"}, Columns: []listColumn{
 		col("invoice_number", "Invoice no.", colText, 1.3), col("date", "Date", colDate, 1), col("party.name", "Party", colText, 2.6), col("status", "Status", colText, 1),
 		withTotal(col("total_amount", "Total", colMoney, 1.3)), withTotal(col("amount_paid", "Paid", colMoney, 1.3)),
 	}},

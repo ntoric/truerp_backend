@@ -1033,7 +1033,7 @@ func updateInventoryStock(userID, productID, outletID uuid.UUID, entryType strin
 			}
 			stock.AverageCost = ((stock.AverageCost * prevQty) + (costPrice * quantity)) / stock.Quantity
 		}
-	case "sale", "transfer":
+	case "sale", "transfer", "consumption":
 		stock.Quantity -= math.Abs(quantity)
 	}
 
@@ -1552,12 +1552,33 @@ func GetInventoryStocks(c *gin.Context) {
 	if availableOnly {
 		query = query.Where("available_qty > 0")
 	}
-	if expiringWithinDays != "" {
-		var days int
-		if _, err := fmt.Sscanf(expiringWithinDays, "%d", &days); err == nil && days >= 0 {
-			cutoff := time.Now().AddDate(0, 0, days)
-			query = query.Where("exp_date IS NOT NULL AND exp_date <= ?", cutoff)
+	// Expiry dates are stored as calendar dates at midnight UTC, so compare
+	// against the business's current calendar date expressed the same way.
+	// A batch is usable through its expiry date and expired from the next day.
+	nowLocal, _ := NowInUserTimezone(userID)
+	today := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, time.UTC)
+	switch c.Query("expiry_status") {
+	case "expired":
+		query = query.Where("exp_date IS NOT NULL AND exp_date < ?", today)
+	case "expiring":
+		days := 30
+		if expiringWithinDays != "" {
+			if n, err := strconv.Atoi(expiringWithinDays); err == nil && n >= 0 {
+				days = n
+			}
 		}
+		query = query.Where("exp_date IS NOT NULL AND exp_date >= ? AND exp_date <= ?", today, today.AddDate(0, 0, days))
+	default:
+		if expiringWithinDays != "" {
+			var days int
+			if _, err := fmt.Sscanf(expiringWithinDays, "%d", &days); err == nil && days >= 0 {
+				cutoff := time.Now().AddDate(0, 0, days)
+				query = query.Where("exp_date IS NOT NULL AND exp_date <= ?", cutoff)
+			}
+		}
+	}
+	if c.Query("in_stock") == "true" || c.Query("in_stock") == "1" {
+		query = query.Where("quantity > 0")
 	}
 	if search := strings.TrimSpace(c.Query("search")); search != "" {
 		like := "%" + strings.ToLower(search) + "%"
@@ -1659,12 +1680,33 @@ func GetInventoryStocks(c *gin.Context) {
 	}
 
 	if paginated {
-		c.JSON(http.StatusOK, gin.H{
+		resp := gin.H{
 			"data":     stocksWithOutlet,
 			"total":    total,
 			"page":     page,
 			"per_page": perPage,
-		})
+		}
+		if c.Query("include_summary") == "true" {
+			var agg struct {
+				TotalQty   float64
+				TotalValue float64
+				Products   int64
+			}
+			utils.DB.Model(&models.InventoryStock{}).
+				Select("COALESCE(SUM(quantity), 0) AS total_qty, COALESCE(SUM(CASE WHEN quantity > 0 THEN quantity ELSE 0 END * average_cost), 0) AS total_value, COUNT(DISTINCT product_id) AS products").
+				Where("id IN (?)", query.Session(&gorm.Session{}).Select("inventory_stocks.id")).
+				Scan(&agg)
+			summary := gin.H{
+				"batches":   total,
+				"products":  agg.Products,
+				"total_qty": agg.TotalQty,
+			}
+			if utils.Can(c, "products.cost_price") {
+				summary["total_value"] = agg.TotalValue
+			}
+			resp["summary"] = summary
+		}
+		c.JSON(http.StatusOK, resp)
 		return
 	}
 	c.JSON(http.StatusOK, stocksWithOutlet)
