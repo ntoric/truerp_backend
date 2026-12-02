@@ -97,11 +97,11 @@ func GetReportWidgets(c *gin.Context) {
 		Select("COALESCE(SUM(amount_paid), 0)").Scan(&w.PaymentsOutMonth)
 
 	// Purchase expense = full bill totals in period; AP = unpaid balances (all-time).
-	utils.DB.Model(&models.PurchaseBill{}).Where("user_id = ? AND bill_date >= ?", userID, periodStart).
+	utils.DB.Model(&models.PurchaseBill{}).Where("user_id = ? AND bill_date >= ? AND COALESCE(status, '') NOT IN ?", userID, periodStart, []string{"draft", "cancelled"}).
 		Select("COALESCE(SUM(total_amount), 0)").Scan(&w.PurchaseExpenseMonth)
-	utils.DB.Model(&models.PurchaseBill{}).Where("user_id = ? AND total_amount > paid_amount", userID).
+	utils.DB.Model(&models.PurchaseBill{}).Where("user_id = ? AND total_amount > paid_amount AND COALESCE(status, '') NOT IN ?", userID, []string{"draft", "cancelled"}).
 		Select("COALESCE(SUM(total_amount - paid_amount), 0)").Scan(&w.AccountsPayable)
-	utils.DB.Model(&models.PurchaseBill{}).Where("user_id = ? AND total_amount > paid_amount", userID).
+	utils.DB.Model(&models.PurchaseBill{}).Where("user_id = ? AND total_amount > paid_amount AND COALESCE(status, '') NOT IN ?", userID, []string{"draft", "cancelled"}).
 		Count(&w.AccountsPayableCount)
 
 	var income, expense float64
@@ -1045,7 +1045,7 @@ func GetCustomReport(c *gin.Context) {
 	case "purchases":
 		query := `
 			SELECT DATE(bill_date) as label, COALESCE(SUM(total_amount), 0) as amount, COUNT(*) as count
-			FROM purchase_bills WHERE user_id = ? AND deleted_at IS NULL AND bill_date BETWEEN ? AND ?
+			FROM purchase_bills WHERE user_id = ? AND deleted_at IS NULL AND COALESCE(status, '') NOT IN ('draft', 'cancelled') AND bill_date BETWEEN ? AND ?
 			GROUP BY DATE(bill_date) ORDER BY label DESC`
 		if err := utils.DB.Raw(query, userID, start, end).Scan(&rows).Error; err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to run custom report"})
@@ -1056,7 +1056,7 @@ func GetCustomReport(c *gin.Context) {
 			SELECT DATE(bill_date) as label,
 				COALESCE(SUM(CASE WHEN total_amount > paid_amount THEN total_amount - paid_amount ELSE 0 END), 0) as amount,
 				COUNT(*) as count
-			FROM purchase_bills WHERE user_id = ? AND deleted_at IS NULL AND bill_date BETWEEN ? AND ?
+			FROM purchase_bills WHERE user_id = ? AND deleted_at IS NULL AND COALESCE(status, '') NOT IN ('draft', 'cancelled') AND bill_date BETWEEN ? AND ?
 				AND total_amount > paid_amount
 			GROUP BY DATE(bill_date) ORDER BY label DESC`
 		if err := utils.DB.Raw(query, userID, start, end).Scan(&rows).Error; err != nil {

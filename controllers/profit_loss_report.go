@@ -107,7 +107,7 @@ func loadProfitLossReport(userID uuid.UUID, period, anchorDate, startDate, endDa
 	}
 
 	report.Sales = plSumMetric(&models.Invoice{}, userID, "date", "total_amount", "status != 'cancelled'", start, end)
-	report.Purchases = plSumMetric(&models.PurchaseBill{}, userID, "bill_date", "total_amount", "", start, end)
+	report.Purchases = plSumMetric(&models.PurchaseBill{}, userID, "bill_date", "total_amount", "COALESCE(status, '') NOT IN ('draft', 'cancelled')", start, end)
 	report.Expenses = plSumMetric(&models.Expense{}, userID, "date", "amount", "COALESCE(status, '') != 'cancelled'", start, end)
 
 	salesReturns := plSumMetric(&models.SalesReturn{}, userID, "date", "amount", "status != 'cancelled'", start, end)

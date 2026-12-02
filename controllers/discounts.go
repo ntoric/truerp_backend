@@ -122,7 +122,7 @@ func GetDiscountTransactions(c *gin.Context) {
 	if wants("purchase_bill") {
 		var bills []models.PurchaseBill
 		query := utils.DB.Preload("Party").Model(&models.PurchaseBill{}).
-			Where("user_id = ?", userID).
+			Where("user_id = ? AND COALESCE(status, '') NOT IN ?", userID, []string{"draft", "cancelled"}).
 			Where("invoice_discount > 0 OR id IN (SELECT bill_id FROM purchase_bill_items WHERE discount > 0)")
 		if from != "" {
 			query = query.Where(utils.SQLDateGTE("bill_date"), from)

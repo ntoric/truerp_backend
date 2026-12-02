@@ -84,6 +84,10 @@ func CreateDebitNote(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Purchase bill not found"})
 		return
 	}
+	if purchaseBill.Status == "cancelled" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Cannot issue a debit note against a cancelled purchase bill"})
+		return
+	}
 
 	var count int64
 	utils.DB.Model(&models.DebitNote{}).Where("user_id = ?", userID).Count(&count)

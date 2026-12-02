@@ -38,6 +38,7 @@ var permissionContract = map[string]string{
 	"discounts.read": "body", "discounts.manage": "PUT /sale-discount-settings",
 	"purchases.read": "GET /purchase/bills/stats", "purchases.create": "POST /purchase/bills",
 	"purchases.update": "PUT /purchase/bills/:id", "purchases.delete": "DELETE /purchase/bills/:id",
+	"purchases.cancel":      "POST /purchase/bills/:id/cancel",
 	"purchase_returns.read": "body", "purchase_returns.create": "POST /purchase-returns", "purchase_returns.update": "PUT /purchase-returns/:id",
 	"purchase_returns.delete": "DELETE /purchase-returns/:id",
 	"debit_notes.read":        "body", "debit_notes.create": "POST /debit-notes", "debit_notes.update": "PUT /debit-notes/:id",

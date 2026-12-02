@@ -414,6 +414,7 @@ func SetupRoutes(r *gin.Engine) {
 		purchase.GET("/bills/:id/pdf", controllers.GeneratePurchaseBillPDF)
 		purchase.GET("/bills/:id/download-pdf", controllers.DownloadPurchaseBillPDF)
 		purchase.PUT("/bills/:id", controllers.UpdatePurchaseBill)
+		purchase.POST("/bills/:id/cancel", controllers.CancelPurchaseBill)
 		purchase.DELETE("/bills/:id", controllers.DeletePurchaseBill)
 		purchase.GET("/bills/vendor/:vendorId/recent-products", controllers.GetVendorRecentProducts)
 		purchase.POST("/bills/labels", controllers.PrintPurchaseBillLabels)

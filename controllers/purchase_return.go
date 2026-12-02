@@ -95,6 +95,10 @@ func CreatePurchaseReturn(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Purchase bill does not belong to the selected vendor"})
 			return
 		}
+		if bill.Status == "cancelled" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Cannot return items against a cancelled purchase bill"})
+			return
+		}
 	}
 
 	var count int64

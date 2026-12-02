@@ -81,7 +81,7 @@ var partyBalanceSources = []partyBalanceSource{
 	// receivable leg (mirrors loadPartyLedgerRows).
 	{&models.PaymentOut{}, "date", "amount_paid - payment_out_discount", 1, "invoice_id IS NULL AND COALESCE(status, '') != ?", []interface{}{"cancelled"}},
 	{&models.SalesReturn{}, "date", "CASE WHEN amount - deduction_total > 0 THEN amount - deduction_total ELSE 0 END", -1, "status = ?", []interface{}{"processed"}},
-	{&models.PurchaseBill{}, "bill_date", "total_amount", -1, "status != ?", []interface{}{"draft"}},
+	{&models.PurchaseBill{}, "bill_date", "total_amount", -1, "status NOT IN ?", []interface{}{[]string{"draft", "cancelled"}}},
 	{&models.PurchaseReturn{}, "date", "amount", 1, "status = ?", []interface{}{"processed"}},
 	{&models.CreditNote{}, "date", "total_amount", -1, "status = ?", []interface{}{"issued"}},
 	{&models.DebitNote{}, "date", "total_amount", 1, "status = ?", []interface{}{"issued"}},

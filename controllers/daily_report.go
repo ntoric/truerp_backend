@@ -188,7 +188,7 @@ func loadReportForRange(userID uuid.UUID, startDate, endDate string) (models.Dai
 	}
 
 	aggregate(&models.Invoice{}, "date", "total_amount", "status != 'cancelled'", &report.Sales)
-	aggregate(&models.PurchaseBill{}, "bill_date", "total_amount", "", &report.Purchases)
+	aggregate(&models.PurchaseBill{}, "bill_date", "total_amount", "COALESCE(status, '') NOT IN ('draft', 'cancelled')", &report.Purchases)
 	aggregate(&models.CreditNote{}, "date", "total_amount", "status != 'cancelled'", &report.CreditNotes)
 	aggregate(&models.DebitNote{}, "date", "total_amount", "status != 'cancelled'", &report.DebitNotes)
 	aggregate(&models.Expense{}, "date", "amount", "COALESCE(status, '') != 'cancelled'", &report.Expenses)
@@ -204,12 +204,12 @@ func loadReportForRange(userID uuid.UUID, startDate, endDate string) (models.Dai
 	report.ExpenseLines = loadExpenseLines(userID, startDate, endDate)
 
 	utils.DB.Model(&models.PurchaseBill{}).
-		Where("user_id = ? AND DATE(bill_date) >= ? AND DATE(bill_date) <= ? AND total_amount > paid_amount", userID, startDate, endDate).
+		Where("user_id = ? AND DATE(bill_date) >= ? AND DATE(bill_date) <= ? AND total_amount > paid_amount AND COALESCE(status, '') NOT IN ('draft', 'cancelled')", userID, startDate, endDate).
 		Select("COALESCE(SUM(total_amount - paid_amount), 0) as total_amount, COUNT(*) as count").
 		Scan(&report.AccountsPayable)
 
 	utils.DB.Model(&models.PurchaseBill{}).
-		Where("user_id = ?", userID).
+		Where("user_id = ? AND COALESCE(status, '') NOT IN ('draft', 'cancelled')", userID).
 		Select("COALESCE(SUM(CASE WHEN total_amount > paid_amount THEN total_amount - paid_amount ELSE 0 END), 0)").
 		Scan(&report.AccountsPayableTotal)
 

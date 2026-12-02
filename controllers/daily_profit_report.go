@@ -161,7 +161,7 @@ func loadDailyProfitAggregates(db *gorm.DB, userID uuid.UUID, start, end string)
 	for day, v := range scanDailyProfitSum(db,
 		`SELECT `+utils.SQLDateExpr("bill_date")+` AS day, COALESCE(SUM(total_amount - tax_total), 0) AS value
 		 FROM purchase_bills
-		 WHERE user_id = ? AND deleted_at IS NULL
+		 WHERE user_id = ? AND deleted_at IS NULL AND COALESCE(status, '') NOT IN ('draft', 'cancelled')
 		 AND `+dayRange("bill_date")+`
 		 GROUP BY `+utils.SQLDateExpr("bill_date"), userID, start, end) {
 		at(day).Purchase = v

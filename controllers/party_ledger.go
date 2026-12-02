@@ -195,7 +195,7 @@ func loadPartyLedgerRowsBatch(userID uuid.UUID, partyIDs []uuid.UUID, asOf time.
 	}
 
 	var bills []models.PurchaseBill
-	find(utils.DB.Where("user_id = ? AND party_id IN ? AND status != ?", userID, partyIDs, "draft"), &bills)
+	find(utils.DB.Where("user_id = ? AND party_id IN ? AND status NOT IN ?", userID, partyIDs, []string{"draft", "cancelled"}), &bills)
 	for _, bill := range bills {
 		dueStatus, overdueDays := ledgerDueStatusBill(bill, asOf)
 		byParty[bill.PartyID] = append(byParty[bill.PartyID], partyLedgerRow{

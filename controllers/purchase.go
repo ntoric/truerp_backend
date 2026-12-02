@@ -373,7 +373,7 @@ func GetPurchaseBills(c *gin.Context) {
 	// with a positive balance (derived from total - paid in case balance_due
 	// is stale on older rows).
 	if payable := c.Query("payable"); payable == "true" || payable == "1" {
-		query = query.Where("status <> ?", "paid").
+		query = query.Where("status NOT IN ?", []string{"paid", "draft", "cancelled"}).
 			Where("(balance_due > 0 OR total_amount - COALESCE(paid_amount, 0) > 0)")
 	}
 	if fromDate := c.Query("from_date"); fromDate != "" {
@@ -534,6 +534,10 @@ func CreatePurchaseBill(c *gin.Context) {
 	status := input.Status
 	if status == "" {
 		status = "unpaid"
+	}
+	if status == "cancelled" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "A new purchase bill cannot be created as cancelled"})
+		return
 	}
 
 	// Draft bills may omit batch numbers so line items can be autosaved while editing.
@@ -884,6 +888,10 @@ func UpdatePurchaseBill(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Bill not found"})
 		return
 	}
+	if bill.Status == "cancelled" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "A cancelled purchase bill cannot be edited"})
+		return
+	}
 	// Rebuild the tender breakdown from linked payment outs (falling back to
 	// the stored splits) so a missing payment_splits in the update body keeps
 	// the existing methods and the mark-as-paid shortcut replays them.
@@ -931,6 +939,13 @@ func UpdatePurchaseBill(c *gin.Context) {
 
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Cancelling has its own endpoint that reverses stock, payments and the
+	// payable; a plain edit must not flip the status behind its back.
+	if input.Status == "cancelled" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Use the cancel action to cancel a purchase bill"})
 		return
 	}
 
@@ -1293,8 +1308,9 @@ func DeletePurchaseBill(c *gin.Context) {
 			return err
 		}
 
-		// Restore the payable a non-draft bill had added to the party.
-		if bill.Status != "draft" {
+		// Restore the payable a non-draft bill had added to the party. A
+		// cancelled bill already gave it back when it was cancelled.
+		if bill.Status != "draft" && bill.Status != "cancelled" {
 			if err := adjustPartyBalance(tx, userID, bill.PartyID, bill.TotalAmount); err != nil {
 				return err
 			}
@@ -1320,10 +1336,11 @@ func GetPurchaseBillStats(c *gin.Context) {
 
 	// Fresh queries each time — reusing one GORM chain stacked status
 	// filters and under-counted paid/unpaid (especially partial bills).
-	// Exclude drafts from financial stats so incomplete invoices don't inflate totals.
-	qTotal := utils.DB.Model(&models.PurchaseBill{}).Where("user_id = ? AND status <> ?", userID, "draft")
-	qPaid := utils.DB.Model(&models.PurchaseBill{}).Where("user_id = ? AND status <> ?", userID, "draft")
-	qUnpaid := utils.DB.Model(&models.PurchaseBill{}).Where("user_id = ? AND status <> ?", userID, "draft")
+	// Exclude drafts and cancelled bills from financial stats so incomplete or
+	// voided bills don't inflate totals.
+	qTotal := utils.DB.Model(&models.PurchaseBill{}).Where("user_id = ? AND status NOT IN ?", userID, []string{"draft", "cancelled"})
+	qPaid := utils.DB.Model(&models.PurchaseBill{}).Where("user_id = ? AND status NOT IN ?", userID, []string{"draft", "cancelled"})
+	qUnpaid := utils.DB.Model(&models.PurchaseBill{}).Where("user_id = ? AND status NOT IN ?", userID, []string{"draft", "cancelled"})
 
 	if fromDate := c.Query("from_date"); fromDate != "" {
 		gte := utils.SQLDateGTE("bill_date")
@@ -2415,7 +2432,7 @@ func GetVendorRecentProducts(c *gin.Context) {
 	err := utils.DB.Table("purchase_bill_items AS pbi").
 		Select("pbi.product_id, pbi.description, pbi.item_code, pbi.hsn_code, pbi.unit, pbi.unit_price, pbi.quantity, pbi.tax_rate, pbi.discount, pbi.mrp, pbi.sale_price, pb.bill_date").
 		Joins("JOIN purchase_bills pb ON pb.id = pbi.bill_id").
-		Where("pb.user_id = ? AND pb.party_id = ?", userID, vendorID).
+		Where("pb.user_id = ? AND pb.party_id = ? AND pb.deleted_at IS NULL AND COALESCE(pb.status, '') <> ?", userID, vendorID, "cancelled").
 		Where("pbi.product_id IS NOT NULL OR pbi.description != ''").
 		Order("pb.bill_date DESC, pbi.created_at DESC").
 		Scan(&rows).Error

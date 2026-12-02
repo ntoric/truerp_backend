@@ -1094,11 +1094,16 @@ type PurchaseBill struct {
 	// ClientBillID is a frontend-generated UUID that makes bill creation
 	// idempotent: a retry with the same value returns the already-saved bill
 	// instead of creating a duplicate. Mirrors Invoice.ClientSaleID.
-	ClientBillID      *uuid.UUID `json:"client_bill_id,omitempty" gorm:"type:uuid;index;uniqueIndex:idx_purchase_bill_user_client_bill"`
-	BillNumber        string     `json:"bill_number" gorm:"not null;index"`
-	BillDate          time.Time  `json:"bill_date" gorm:"not null;index:idx_purchase_bills_user_date,priority:2"`
-	DueDate           *time.Time `json:"due_date,omitempty"`
-	Status            string     `json:"status" gorm:"default:'unpaid';index:idx_purchase_bills_user_status,priority:2"` // unpaid, paid, partial
+	ClientBillID *uuid.UUID `json:"client_bill_id,omitempty" gorm:"type:uuid;index;uniqueIndex:idx_purchase_bill_user_client_bill"`
+	BillNumber   string     `json:"bill_number" gorm:"not null;index"`
+	BillDate     time.Time  `json:"bill_date" gorm:"not null;index:idx_purchase_bills_user_date,priority:2"`
+	DueDate      *time.Time `json:"due_date,omitempty"`
+	Status       string     `json:"status" gorm:"default:'unpaid';index:idx_purchase_bills_user_status,priority:2"` // draft, unpaid, partial, paid, cancelled
+	// Cancellation stamp: a cancelled bill stays on record but no longer
+	// counts toward stock, payables, cash/bank or reports.
+	CancelReason      string     `json:"cancel_reason"`
+	CancelledAt       *time.Time `json:"cancelled_at,omitempty"`
+	CancelledBy       string     `json:"cancelled_by"`
 	WarehouseID       *uuid.UUID `json:"warehouse_id,omitempty" gorm:"type:uuid;index"`
 	StockStatus       string     `json:"stock_status" gorm:"default:'none'"` // none, pending, approved, rejected, partial
 	SubTotal          float64    `json:"sub_total" gorm:"default:0"`

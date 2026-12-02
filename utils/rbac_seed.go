@@ -98,6 +98,7 @@ var permissionCatalog = []permDef{
 	{"purchases.create", "Purchases", "Create purchase invoices", "Record a new bill received from a vendor.", grantTo(permA, permM, permC)},
 	{"purchases.update", "Purchases", "Edit purchase invoices", "Change an existing purchase invoice.", grantTo(permA, permM, permC)},
 	{"purchases.delete", "Purchases", "Delete purchase invoices", "Permanently remove a purchase invoice.", grantTo(permA)},
+	{"purchases.cancel", "Purchases", "Cancel purchase invoices", "Mark a purchase invoice as cancelled while keeping it on record.", grantTo(permA, permM)},
 
 	// Purchase returns & debit notes
 	{"purchase_returns.read", "Purchase returns & debit notes", "View purchase returns", "See goods returned to vendors.", grantTo(permA, permM, permC)},

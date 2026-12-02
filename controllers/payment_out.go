@@ -170,6 +170,10 @@ func CreatePaymentOut(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Purchase bill does not belong to the selected vendor"})
 			return
 		}
+		if linkedBill.Status == "cancelled" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Cannot record a payment against a cancelled purchase bill"})
+			return
+		}
 	}
 
 	// The same goes for a linked sales return or credit note — the payment

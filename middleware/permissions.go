@@ -162,6 +162,7 @@ GET /purchase/*: purchases.read purchases.update payment_outs.create purchase_re
 POST /purchase/bills/labels: purchases.read products.read
 POST /purchase/bills/download-pdf: purchases.read
 POST /purchase/bills/download-source: purchases.read
+POST /purchase/bills/:id/cancel: purchases.cancel
 POST /purchase/bills/import/csv: data.import
 POST /purchase/orders/:id/submit: purchases.create purchases.update
 POST /purchase/receipts/:id/submit: purchases.create purchases.update
