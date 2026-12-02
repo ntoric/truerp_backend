@@ -220,6 +220,18 @@ func GetInventoryStats(c *gin.Context) {
 		return
 	}
 
+	// Value the stock the same way the Stock Report and P&L closing stock do:
+	// from the materialized snapshots, whose weighted average is rebuilt from
+	// the ledger (sales returns excluded, purchase-price fallback for uncosted
+	// stock). The latest snapshot per product+outlet is used — not "as of
+	// today" — so future-dated entries stay counted, matching live quantities.
+	// Falls back to the live inventory_stocks figures when snapshots are
+	// unavailable.
+	if utils.DB.Migrator().HasTable(&models.StockDailySnapshot{}) {
+		ensureStockSnapshots(userID)
+		stats.TotalQty, stats.TotalValue = overallPositionAsOf(userID, "9999-12-31")
+	}
+
 	var lowStockCount int64
 	// Same consolidation rule as GetLowStockAlerts: one row per product + outlet.
 	if err := utils.DB.Raw(`
@@ -996,6 +1008,12 @@ func updateInventoryStock(userID, productID, outletID uuid.UUID, entryType strin
 				initialQty = quantity
 			}
 		}
+		// Only costed inflows carry a real unit cost; a sales return's price
+		// is the selling price and must not seed the average cost.
+		initialCost := 0.0
+		if snapshotCostedEntryTypes[entryType] {
+			initialCost = costPrice
+		}
 		stock = models.InventoryStock{
 			ID:              uuid.New(),
 			UserID:          userID,
@@ -1008,7 +1026,7 @@ func updateInventoryStock(userID, productID, outletID uuid.UUID, entryType strin
 			InitialQuantity: initialQty,
 			ReservedQty:     0,
 			AvailableQty:    0,
-			AverageCost:     costPrice,
+			AverageCost:     initialCost,
 			LastUpdated:     time.Now(),
 		}
 	} else {
@@ -1024,14 +1042,19 @@ func updateInventoryStock(userID, productID, outletID uuid.UUID, entryType strin
 	// Sale/transfer always reduce by absolute quantity so callers can pass signed or unsigned qty.
 	switch entryType {
 	case "purchase", "opening", "adjustment", "return":
+		prevQty := stock.Quantity
 		stock.Quantity += quantity
-		// Update weighted average cost (only when adding stock with a cost)
-		if quantity > 0 && stock.Quantity > 0 && costPrice > 0 {
-			prevQty := stock.Quantity - quantity
-			if prevQty < 0 {
-				prevQty = 0
+		// Update weighted average cost when costed stock comes in. Sales
+		// returns are excluded: their price is the selling price, not a cost
+		// (same rule as the stock snapshots' snapshotCostedEntryTypes).
+		if quantity > 0 && costPrice > 0 && snapshotCostedEntryTypes[entryType] {
+			if prevQty > 0 && stock.AverageCost > 0 {
+				stock.AverageCost = ((stock.AverageCost * prevQty) + (costPrice * quantity)) / (prevQty + quantity)
+			} else {
+				// Nothing (or a deficit) on hand: the new lot sets the cost.
+				// Blending against a negative position would inflate it.
+				stock.AverageCost = costPrice
 			}
-			stock.AverageCost = ((stock.AverageCost * prevQty) + (costPrice * quantity)) / stock.Quantity
 		}
 	case "sale", "transfer", "consumption":
 		stock.Quantity -= math.Abs(quantity)
