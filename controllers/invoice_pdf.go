@@ -552,15 +552,15 @@ func renderInvoiceBottom(invoice models.Invoice, custom models.InvoiceTemplateCu
 			}
 		}
 		kv("Name", biz.Name)
-		kv("IFSC Code", biz.IFSCCode)
-		kv("Account No", biz.AccountNumber)
-		kv("Bank", biz.BankName)
+		kv("IFSC Code", string(biz.IFSCCode))
+		kv("Account No", string(biz.AccountNumber))
+		kv("Bank", string(biz.BankName))
 		left.WriteString(`</div>`)
 	}
-	if custom.Miscellaneous.ShowQRCode && biz != nil && strings.TrimSpace(biz.UPIID) != "" {
+	if custom.Miscellaneous.ShowQRCode && biz != nil && strings.TrimSpace(string(biz.UPIID)) != "" {
 		left.WriteString(`<div style="margin-top:16px"><div class="sec-label">PAYMENT QR CODE</div>`)
-		left.WriteString(fmt.Sprintf(`<div class="kv-row"><span class="k">UPI ID:</span><span>%s</span></div>`, html.EscapeString(biz.UPIID)))
-		if png := upiQRPNG(biz.UPIID, biz.Name, invoice.TotalAmount); png != nil {
+		left.WriteString(fmt.Sprintf(`<div class="kv-row"><span class="k">UPI ID:</span><span>%s</span></div>`, html.EscapeString(string(biz.UPIID))))
+		if png := upiQRPNG(string(biz.UPIID), biz.Name, invoice.TotalAmount); png != nil {
 			left.WriteString(fmt.Sprintf(`<img class="qr-img" src="data:image/png;base64,%s" alt="UPI QR"/>`, base64.StdEncoding.EncodeToString(png)))
 		}
 		left.WriteString(`</div>`)

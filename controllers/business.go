@@ -163,7 +163,6 @@ func UpdateBusiness(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	fmt.Println("DEBUG: Input received:", input.Name, "EnableAIHSNSearch:", input.EnableAIHSNSearch, "EnableAIBillParsing:", input.EnableAIBillParsing, "HasAPIKey:", input.GeminiAPIKey != "")
 
 	business, err := ensureBusinessForUser(userID)
 	if err != nil {
@@ -222,9 +221,7 @@ func UpdateBusiness(c *gin.Context) {
 		updates["ifsc_code"] = input.IFSCCode
 		updates["upi_id"] = input.UPIID
 	}
-	fmt.Println("DEBUG: Updates map created")
 
-	fmt.Println("DEBUG: About to update business with updates:", updates)
 	if err := utils.DB.Model(&business).Updates(updates).Error; err != nil {
 		fmt.Println("ERROR: Failed to update business:", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update business"})

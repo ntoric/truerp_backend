@@ -411,6 +411,10 @@ func CreateStockEntry(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Product not found"})
 			return
 		}
+		// The cost is hidden from this caller, so the form sends 0.
+		if !utils.Can(c, "products.cost_price") {
+			input.CostPrice = product.PurchasePrice
+		}
 	}
 
 	now := time.Now()
@@ -500,6 +504,10 @@ func UpdateStockEntry(c *gin.Context) {
 	newBatch := strings.TrimSpace(input.BatchNo)
 	if newBatch == "" {
 		newBatch = oldBatch
+	}
+
+	if !utils.Can(c, "products.cost_price") {
+		input.CostPrice = entry.CostPrice
 	}
 
 	// Update the entry

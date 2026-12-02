@@ -275,7 +275,7 @@ func sellerPAN(business *models.Business) string {
 	if business == nil {
 		return ""
 	}
-	if pan := strings.ToUpper(strings.TrimSpace(business.PAN)); pan != "" {
+	if pan := strings.ToUpper(strings.TrimSpace(string(business.PAN))); pan != "" {
 		return pan
 	}
 	return panFromGSTIN(business.GSTIN)

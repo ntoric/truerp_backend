@@ -525,6 +525,7 @@ func Login(c *gin.Context) {
 			"must_change_password": user.MustChangePassword,
 		},
 	}
+	addRolesFor(resp["user"].(gin.H), user)
 	if user.MustChangePassword {
 		resp["requires_password_change"] = true
 	}
@@ -569,6 +570,7 @@ func GetProfile(c *gin.Context) {
 		"must_change_password": user.MustChangePassword,
 		"business":             user.Business,
 	}
+	addRolesFor(resp, user)
 
 	if storeID, ok := currentStoreID(c); ok {
 		if store, err := utils.FindStoreByID(utils.DB, storeID); err == nil {
@@ -602,6 +604,14 @@ func GetProfile(c *gin.Context) {
 		}
 		resp["stores"] = list
 		resp["can_switch_stores"] = len(stores) > 1
+	}
+
+	if scope, ok := c.Get("user_id"); ok {
+		if ownerID, ok := scope.(uuid.UUID); ok {
+			if access, err := utils.LoadAccess(utils.DB, user.ID, ownerID); err == nil {
+				resp["permissions"] = access.Keys()
+			}
+		}
 	}
 
 	c.JSON(http.StatusOK, resp)

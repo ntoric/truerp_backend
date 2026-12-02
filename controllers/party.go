@@ -55,6 +55,9 @@ func GetParties(c *gin.Context) {
 	category := c.Query("category")
 	partyType := c.Query("party_type")
 	balance := c.Query("balance")
+	if !mayFilterByBalance(c, balance) {
+		return
+	}
 
 	fmt.Printf("[DEBUG] GetParties - UserID: %s, Search: %s, Category: %s, PartyType: %s\n", userID, search, category, partyType)
 
@@ -153,6 +156,9 @@ func GetPartyStats(c *gin.Context) {
 		return
 	}
 	stats.ToPay = toPay
+	if !utils.Can(c, "parties.balances") {
+		stats.ToCollect, stats.ToPay = 0, 0
+	}
 
 	c.JSON(http.StatusOK, stats)
 }
@@ -297,7 +303,7 @@ func UpdateParty(c *gin.Context) {
 
 	// The opening balance is editable; keep balance consistent by shifting
 	// it with the same delta (balance = opening + net transaction activity).
-	if input.OpeningBalance != party.OpeningBalance {
+	if input.OpeningBalance != party.OpeningBalance && utils.Can(c, "parties.balances") {
 		updates["opening_balance"] = input.OpeningBalance
 		updates["balance"] = party.Balance + (input.OpeningBalance - party.OpeningBalance)
 	}
@@ -395,6 +401,9 @@ func BulkDeleteParties(c *gin.Context) {
 
 	var query *gorm.DB
 	if input.AllMatching {
+		if !mayFilterByBalance(c, input.Filters.Balance) {
+			return
+		}
 		query = partyFilterQuery(userID, input.Filters.Search, input.Filters.Category, input.Filters.PartyType, input.Filters.Balance)
 		// Never mass-delete the system default vendor.
 		query = query.Where("NOT (party_type = ? AND LOWER(TRIM(name)) = ?)", "vendor", strings.ToLower(utils.DefaultVendorName))
@@ -431,6 +440,9 @@ func BulkUpdatePartyCategory(c *gin.Context) {
 
 	var query *gorm.DB
 	if input.AllMatching {
+		if !mayFilterByBalance(c, input.Filters.Balance) {
+			return
+		}
 		query = partyFilterQuery(userID, input.Filters.Search, input.Filters.Category, input.Filters.PartyType, input.Filters.Balance)
 	} else {
 		if len(input.IDs) == 0 {

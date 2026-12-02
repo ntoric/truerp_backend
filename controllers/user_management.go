@@ -16,13 +16,44 @@ import (
 	"gorm.io/gorm"
 )
 
-func canManageUsers(role string) bool {
-	switch role {
-	case "owner", "super_admin", "admin":
+// grantsWithin reports whether the roles grant nothing the caller lacks in the
+// current store, so user management can't be used to gain access.
+func grantsWithin(c *gin.Context, roles roleSet) bool {
+	caller, enforced := utils.GetAccess(c)
+	if !enforced || caller.All {
 		return true
-	default:
+	}
+	ownerID, ok := c.MustGet("user_id").(uuid.UUID)
+	if !ok {
 		return false
 	}
+	granted, err := utils.AccessOfRoles(utils.DB, ownerID, roles.builtin, roles.custom)
+	return err == nil && caller.Covers(granted)
+}
+
+// outranks reports whether target can do something, in any of their stores,
+// that the caller can't; such accounts can't be edited by the caller.
+func outranks(c *gin.Context, target models.User) bool {
+	caller, enforced := utils.GetAccess(c)
+	if !enforced || caller.All {
+		return false
+	}
+	owners := []uuid.UUID{}
+	if ownerID, ok := c.MustGet("user_id").(uuid.UUID); ok {
+		owners = append(owners, ownerID)
+	}
+	for _, id := range utils.AssignedStoreIDs(utils.DB, target.ID, target.StoreID) {
+		if store, err := utils.FindStoreByID(utils.DB, id); err == nil {
+			owners = append(owners, store.OwnerUserID)
+		}
+	}
+	for _, ownerID := range owners {
+		access, err := utils.LoadAccess(utils.DB, target.ID, ownerID)
+		if err != nil || !caller.Covers(access) {
+			return true
+		}
+	}
+	return false
 }
 
 func isProtectedRole(role string) bool {
@@ -37,9 +68,6 @@ func isStoreAdminAssignableRole(role string) bool {
 func actorCanAccessUser(c *gin.Context, actor models.User, target models.User) bool {
 	if utils.IsSuperAdminRole(actor.Role) {
 		return true
-	}
-	if actor.Role != "admin" {
-		return false
 	}
 	storeID, ok := resolveManagedStoreID(c, actor)
 	if !ok {
@@ -106,10 +134,6 @@ func GetUserManagementOverview(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
 		return
 	}
-	if !canManageUsers(actor.Role) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Insufficient permissions"})
-		return
-	}
 
 	scopeID := c.MustGet("user_id").(uuid.UUID)
 	var users []models.User
@@ -167,10 +191,6 @@ func UpdateBusinessUser(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
 		return
 	}
-	if !canManageUsers(actor.Role) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Insufficient permissions"})
-		return
-	}
 
 	var target models.User
 	if err := utils.DB.First(&target, "id = ?", targetID).Error; err != nil {
@@ -188,6 +208,11 @@ func UpdateBusinessUser(c *gin.Context) {
 		return
 	}
 
+	if actor.ID != target.ID && outranks(c, target) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "This user has more access than you, so you can't edit their account"})
+		return
+	}
+
 	var input struct {
 		Name     string    `json:"name"`
 		Phone    string    `json:"phone"`
@@ -196,6 +221,10 @@ func UpdateBusinessUser(c *gin.Context) {
 		Password string    `json:"password"`
 		StoreID  *string   `json:"store_id"`
 		StoreIDs *[]string `json:"store_ids"`
+		// Roles and CustomRoleIDs replace all of the user's roles; when either
+		// is sent, Role is ignored. Role alone leaves the user with only that.
+		Roles         *[]string `json:"roles"`
+		CustomRoleIDs *[]string `json:"custom_role_ids"`
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -209,7 +238,42 @@ func UpdateBusinessUser(c *gin.Context) {
 	if input.Phone != "" {
 		updates["phone"] = input.Phone
 	}
-	if input.Role != "" {
+	var customIDs []uuid.UUID
+	if input.Roles != nil || input.CustomRoleIDs != nil {
+		if isProtectedRole(target.Role) || target.IsStoreOwner {
+			c.JSON(http.StatusForbidden, gin.H{"error": "Cannot change role of super admin accounts"})
+			return
+		}
+		held, err := heldRoles(utils.DB, target)
+		var set roleSet
+		if err == nil {
+			// A list that wasn't sent stays as it is.
+			builtin := held.builtin
+			if input.Roles != nil {
+				builtin = *input.Roles
+			}
+			custom := make([]string, 0, len(held.custom))
+			for _, id := range held.custom {
+				custom = append(custom, id.String())
+			}
+			if input.CustomRoleIDs != nil {
+				custom = *input.CustomRoleIDs
+			}
+			set, err = resolveRoleSet(utils.DB, actor, builtin, custom, held)
+		}
+		if err != nil {
+			status, msg := roleErrorStatus(err)
+			c.JSON(status, gin.H{"error": msg})
+			return
+		}
+		customIDs = set.custom
+		if !grantsWithin(c, set) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "You can't give someone more access than you have"})
+			return
+		}
+		updates["role"] = set.primary()
+		updates["builtin_roles"] = set.builtinColumn()
+	} else if input.Role != "" {
 		role, ok := normalizeAllowedRole(input.Role)
 		if !ok {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid role"})
@@ -227,7 +291,12 @@ func UpdateBusinessUser(c *gin.Context) {
 			c.JSON(http.StatusForbidden, gin.H{"error": "Cannot change business owner role"})
 			return
 		}
+		if !grantsWithin(c, roleSet{builtin: []string{role}}) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "You can't give someone more access than you have"})
+			return
+		}
 		updates["role"] = role
+		updates["builtin_roles"] = ""
 	}
 	if input.IsActive != nil {
 		if isProtectedRole(target.Role) {
@@ -334,6 +403,11 @@ func UpdateBusinessUser(c *gin.Context) {
 				return err
 			}
 		}
+		if _, roleChanged := updates["role"]; roleChanged {
+			if err := setCustomRoles(tx, target.ID, customIDs); err != nil {
+				return err
+			}
+		}
 		if input.StoreIDs != nil {
 			if err := utils.ReplaceExtraStoreAssignments(tx, target.ID, newExtraIDs); err != nil {
 				return err
@@ -369,20 +443,12 @@ func UpdateBusinessUser(c *gin.Context) {
 		"",
 	)
 
-	c.JSON(http.StatusOK, userPublicResponse(target))
+	resp := userPublicResponse(target)
+	addRolesFor(resp, target)
+	c.JSON(http.StatusOK, resp)
 }
 
 func GetActivityLogs(c *gin.Context) {
-	actor, err := loadActor(c)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
-		return
-	}
-	if !isProtectedRole(actor.Role) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Super admin access required"})
-		return
-	}
-
 	scopeID := c.MustGet("user_id").(uuid.UUID)
 	var logs []models.AuditLog
 	q := utils.DB.Where("user_id = ?", scopeID).Order("created_at DESC").Limit(100)

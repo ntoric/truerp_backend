@@ -451,6 +451,14 @@ func UpdateInvoiceStatus(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid status"})
 		return
 	}
+	// Reinstating undoes a cancellation, so it needs the same permission.
+	if input.Status == "cancelled" || invoice.Status == "cancelled" {
+		if !requirePermission(c, "You don't have permission to cancel invoices", "invoices.cancel") {
+			return
+		}
+	} else if !requirePermission(c, "You don't have permission to edit invoices", "invoices.update") {
+		return
+	}
 	if input.Status == "cancelled" && invoice.Status != "cancelled" && strings.TrimSpace(input.Note) == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Cancellation reason is required"})
 		return

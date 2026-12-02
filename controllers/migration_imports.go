@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 	"truerp/models"
+	"truerp/pii"
 	"truerp/services"
 	"truerp/utils"
 
@@ -835,10 +836,10 @@ func importStaffRows(userID uuid.UUID, content []byte, options map[string]string
 			Salary:        parseFloat(csvVal(row, header, "Salary")),
 			SalaryType:    salaryType,
 			BankName:      csvFirst(row, header, "Bank Name", "BankName"),
-			AccountNumber: csvFirst(row, header, "Account Number", "AccountNumber"),
-			IFSCCode:      csvFirst(row, header, "IFSC Code", "IFSC"),
-			AadharNumber:  csvFirst(row, header, "Aadhar Number", "AadharNumber"),
-			PANNumber:     csvFirst(row, header, "PAN Number", "PANNumber"),
+			AccountNumber: pii.String(csvFirst(row, header, "Account Number", "AccountNumber")),
+			IFSCCode:      pii.String(csvFirst(row, header, "IFSC Code", "IFSC")),
+			AadharNumber:  pii.String(csvFirst(row, header, "Aadhar Number", "AadharNumber")),
+			PANNumber:     pii.String(csvFirst(row, header, "PAN Number", "PANNumber")),
 			IsActive:      true,
 			Notes:         csvVal(row, header, "Notes"),
 		}

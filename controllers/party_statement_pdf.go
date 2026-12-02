@@ -154,7 +154,7 @@ func buildPartyStatementPDF(ledger *PartyLedger, business *models.Business, loc 
 	}
 	for _, line := range []string{
 		joinNonEmpty("   ", prefixIf("Ph ", business.Phone), business.Email),
-		joinNonEmpty("   ", prefixIf("GSTIN ", business.GSTIN), prefixIf("PAN ", business.PAN)),
+		joinNonEmpty("   ", prefixIf("GSTIN ", business.GSTIN), prefixIf("PAN ", string(business.PAN))),
 	} {
 		if line != "" {
 			pdf.SetX(infoX)
@@ -510,10 +510,10 @@ func buildPartyStatementPDF(ledger *PartyLedger, business *models.Business, loc 
 	}
 	var bank []kv
 	for _, b := range []kv{
-		{"Bank", business.BankName, stInk},
-		{"Account No.", business.AccountNumber, stInk},
-		{"IFSC", business.IFSCCode, stInk},
-		{"UPI ID", business.UPIID, stInk},
+		{"Bank", string(business.BankName), stInk},
+		{"Account No.", string(business.AccountNumber), stInk},
+		{"IFSC", string(business.IFSCCode), stInk},
+		{"UPI ID", string(business.UPIID), stInk},
 	} {
 		if strings.TrimSpace(b.value) != "" {
 			bank = append(bank, b)

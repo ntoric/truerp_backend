@@ -176,6 +176,10 @@ func AuthRequired() gin.HandlerFunc {
 			c.Header("X-Active-Store-ID", activeStoreID.String())
 		}
 
+		if !enforcePermissions(c, actorID, scopeUserID, claims.Role) {
+			return
+		}
+
 		// Bind the authenticated actor to this request's goroutine so the
 		// async audit hooks can attribute every DB write it performs.
 		requestID := strings.TrimSpace(c.GetHeader("X-Request-ID"))
@@ -194,7 +198,10 @@ func AuthRequired() gin.HandlerFunc {
 		})
 		defer unbind()
 
+		access, _ := utils.GetAccess(c)
+		finish := maskFields(c, access)
 		c.Next()
+		finish()
 	}
 }
 
@@ -207,6 +214,18 @@ func isPasswordChangeAllowedPath(c *gin.Context) bool {
 		return path == "/api/v1/auth/profile"
 	default:
 		return false
+	}
+}
+
+// SensitiveRoute marks routes that permissionRules opens to a permission but
+// that OAuth tokens may only reach with the "admin" scope.
+func SensitiveRoute() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if scope := c.GetString("oauth_scope"); scope != "" && !utils.HasOAuthScope(scope, "admin") {
+			insufficientScope(c, "admin")
+			return
+		}
+		c.Next()
 	}
 }
 

@@ -222,3 +222,40 @@ func TestStaffChatRequiresStaffChatScope(t *testing.T) {
 		t.Fatalf("expired code: %d", w.Code)
 	}
 }
+
+func TestStaffChatDisabledPerStore(t *testing.T) {
+	f := setupStaffChat(t)
+	if err := utils.DB.AutoMigrate(&models.PageFeatureSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	agent := f.agentToken(t)
+	do := func(path, body string, want int, contains string) {
+		t.Helper()
+		w := postJSON(f.r, path, agent, body, map[string]string{"X-Test-User": f.manager.ID.String()})
+		if w.Code != want || !strings.Contains(w.Body.String(), contains) {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
+		}
+	}
+	const chat = `{"telegram_user_id":"7001"}`
+	code := f.code(t, f.manager, "read")
+	do("/api/v1/oauth/staff-link", `{"code":"`+code+`","telegram_user_id":"7001"}`, http.StatusOK, "")
+	pending := f.code(t, f.manager, "read")
+
+	// Another store turning it off changes nothing here.
+	other := uuid.New()
+	off := `{"/settings/chat-access":false}`
+	utils.DB.Create(&models.PageFeatureSettings{ID: uuid.New(), StoreID: &other, PagesJSON: off})
+	do("/api/v1/oauth/staff-token", chat, http.StatusOK, "")
+
+	row := models.PageFeatureSettings{ID: uuid.New(), StoreID: &f.store.ID, PagesJSON: off}
+	utils.DB.Create(&row)
+	do("/api/v1/chat-access/codes", `{"access":"read"}`, http.StatusForbidden, "turned off")
+	do("/api/v1/oauth/staff-link", `{"code":"`+pending+`","telegram_user_id":"7002"}`, http.StatusForbidden, "chat_access_disabled")
+	do("/api/v1/oauth/staff-token", chat, http.StatusForbidden, "chat_access_disabled")
+
+	// Back on: the kept link works again; unlinking works while off.
+	utils.DB.Model(&row).Update("pages_json", `{"/settings/chat-access":true}`)
+	do("/api/v1/oauth/staff-token", chat, http.StatusOK, "access_token")
+	utils.DB.Model(&row).Update("pages_json", off)
+	do("/api/v1/oauth/staff-unlink", chat, http.StatusOK, `"unlinked":true`)
+}

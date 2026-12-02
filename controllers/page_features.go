@@ -46,10 +46,12 @@ var defaultPageFeatureKeys = []string{
 	"/reports",
 	"/gst",
 	"/e-invoicing",
+	"/my-work",
 	"/staff",
 	"/attendance",
 	"/attendance-reminder",
 	"/payroll",
+	"/advance-requests",
 	"/pos",
 	"/pos/sessions",
 	"/marketing",
@@ -71,6 +73,7 @@ var defaultPageFeatureKeys = []string{
 	"/b2b-orders",
 	"/settings/reminders",
 	"/settings/ca-share",
+	chatAccessPageKey,
 	"/my-plan",
 }
 

@@ -32,3 +32,17 @@ type ShopAppStore struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
+
+// ShopAppVersion is a release of the buyer app that super admins publish by
+// pasting the link of an APK hosted elsewhere (e.g. a CDN). The app offers the
+// newest published version that has a link.
+type ShopAppVersion struct {
+	ID uuid.UUID `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
+	// Version as built into the APK: "1.2.0", or "1.2.0+5" with a build number.
+	Version      string    `json:"version" gorm:"size:40;not null;uniqueIndex"`
+	DownloadURL  string    `json:"download_url" gorm:"type:text"`
+	ReleaseNotes string    `json:"release_notes" gorm:"type:text"`
+	IsPublished  bool      `json:"is_published"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}

@@ -34,9 +34,16 @@ import (
 //     access level they chose. Deactivating the user, removing them from the
 //     store or deleting the link stops access within 15 minutes.
 //
+// Stores can turn chat access off in Developer Settings → Pages & Menus. Then
+// no codes or tokens are issued for the store; links are kept, so chats work
+// again when it is turned back on.
+//
 // A staff_chat token by itself can't call any staff endpoint.
 
 const (
+	chatAccessPageKey = "/settings/chat-access"
+	chatAccessOffText = "Chat access is turned off for this store. Ask your administrator to enable it."
+
 	staffChatScope    = "staff_chat"
 	staffChatTokenTTL = 15 * time.Minute
 	staffLinkCodeTTL  = 10 * time.Minute
@@ -100,6 +107,10 @@ func CreateStaffChatLinkCode(c *gin.Context) {
 	storeID, ok := currentStoreID(c)
 	if !ok {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Select a store first"})
+		return
+	}
+	if !pageFeatureEnabledForStore(&storeID, chatAccessPageKey) {
+		c.JSON(http.StatusForbidden, gin.H{"error": chatAccessOffText})
 		return
 	}
 	userID := actorUserID(c)
@@ -264,6 +275,10 @@ func StaffChatLinkRedeem(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "wrong_store", "error_description": "This assistant belongs to another store. Create the code while that store is selected."})
 		return
 	}
+	if !pageFeatureEnabledForStore(&code.StoreID, chatAccessPageKey) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "chat_access_disabled", "error_description": chatAccessOffText})
+		return
+	}
 	var user models.User
 	if err := utils.DB.First(&user, "id = ?", code.UserID).Error; err != nil || !user.IsActive {
 		c.JSON(http.StatusForbidden, gin.H{"error": "access_denied", "error_description": "The account that created this code is inactive"})
@@ -341,6 +356,10 @@ func StaffChatToken(c *gin.Context) {
 			c.JSON(http.StatusForbidden, gin.H{"error": "access_denied", "error_description": "The linked account no longer belongs to this store"})
 			return
 		}
+	}
+	if !pageFeatureEnabledForStore(&link.StoreID, chatAccessPageKey) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "chat_access_disabled", "error_description": chatAccessOffText})
+		return
 	}
 	access := link.Access
 	if access == "admin" && !superAdmin {

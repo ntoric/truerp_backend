@@ -105,35 +105,22 @@ func CreateStaffAdvancePayment(c *gin.Context) {
 		return
 	}
 
-	// Generate advance number
-	var count int64
-	utils.DB.Model(&models.StaffAdvancePayment{}).Where("user_id = ?", userID).Count(&count)
-	advanceNumber := fmt.Sprintf("ADV-%04d", count+1)
-
 	advance := models.StaffAdvancePayment{
 		ID:                   uuid.New(),
 		UserID:               userID,
 		StaffID:              input.StaffID,
-		AdvanceNumber:        advanceNumber,
 		Amount:               input.Amount,
 		Reason:               input.Reason,
 		AdvanceDate:          input.AdvanceDate,
 		ExpectedRecoveryDate: input.ExpectedRecoveryDate,
-		IsRecovered:          false,
-		RecoveredAmount:      0,
-		PendingAmount:        input.Amount,
 		PaymentMode:          paymentMode,
 		BankAccountID:        input.BankAccountID,
 		Reference:            input.Reference,
 		Notes:                input.Notes,
-		Status:               "pending",
 	}
 
 	err := utils.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&advance).Error; err != nil {
-			return err
-		}
-		return applyStaffAdvanceExpense(tx, userID, &advance, staff.Name)
+		return payStaffAdvance(tx, &advance, staff.Name)
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create advance payment"})
@@ -148,8 +135,8 @@ func CreateStaffAdvancePayment(c *gin.Context) {
 		"create",
 		"staff_advance",
 		&advance.ID,
-		advanceNumber,
-		fmt.Sprintf("Created staff advance: %s - %s for %s", advanceNumber, input.Reason, staff.Name),
+		advance.AdvanceNumber,
+		fmt.Sprintf("Created staff advance: %s - %s for %s", advance.AdvanceNumber, input.Reason, staff.Name),
 		c.ClientIP(),
 		c.GetHeader("User-Agent"),
 		map[string]interface{}{
@@ -162,6 +149,21 @@ func CreateStaffAdvancePayment(c *gin.Context) {
 	)
 
 	c.JSON(http.StatusCreated, advance)
+}
+
+// payStaffAdvance numbers and saves a new advance, and records its payout.
+func payStaffAdvance(tx *gorm.DB, advance *models.StaffAdvancePayment, staffName string) error {
+	var count int64
+	if err := tx.Model(&models.StaffAdvancePayment{}).Where("user_id = ?", advance.UserID).Count(&count).Error; err != nil {
+		return err
+	}
+	advance.AdvanceNumber = fmt.Sprintf("ADV-%04d", count+1)
+	advance.PendingAmount = advance.Amount
+	advance.Status = "pending"
+	if err := tx.Create(advance).Error; err != nil {
+		return err
+	}
+	return applyStaffAdvanceExpense(tx, advance.UserID, advance, staffName)
 }
 
 // applyStaffAdvanceExpense records the advance payout as a Staff Advance expense,
@@ -234,8 +236,11 @@ func reverseStaffAdvanceExpense(tx *gorm.DB, userID uuid.UUID, advance *models.S
 	return tx.Delete(&expense).Error
 }
 
-// canManageStaffAdvance reports whether the caller's role may edit or cancel advances.
+// canManageStaffAdvance reports whether the caller may edit or cancel advances.
 func canManageStaffAdvance(c *gin.Context) bool {
+	if access, enforced := utils.GetAccess(c); enforced {
+		return access.CanAny("payroll.advances")
+	}
 	role, _ := c.Get("role")
 	switch role {
 	case "owner", "super_admin", "admin", "manager":
@@ -261,7 +266,7 @@ func CancelStaffAdvance(c *gin.Context) {
 		userName, _ = name.(string)
 	}
 	if !canManageStaffAdvance(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Only an admin or manager can cancel an advance salary"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "You don't have permission to cancel an advance salary"})
 		return
 	}
 	id := c.Param("id")
@@ -342,7 +347,7 @@ func UpdateStaffAdvancePayment(c *gin.Context) {
 		userName, _ = name.(string)
 	}
 	if !canManageStaffAdvance(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Only an admin or manager can edit an advance salary"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "You don't have permission to edit an advance salary"})
 		return
 	}
 	id := c.Param("id")

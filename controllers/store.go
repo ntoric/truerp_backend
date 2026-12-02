@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 	"truerp/models"
+	"truerp/pii"
 	"truerp/utils"
 
 	"github.com/gin-gonic/gin"
@@ -17,24 +18,24 @@ import (
 )
 
 type storeInput struct {
-	Name          string `json:"name"`
-	Code          string `json:"code"`
-	Description   string `json:"description"`
-	Address       string `json:"address"`
-	City          string `json:"city"`
-	State         string `json:"state"`
-	Pincode       string `json:"pincode"`
-	Phone         string `json:"phone"`
-	Email         string `json:"email"`
-	GSTIN         string `json:"gstin"`
-	PAN           string `json:"pan"`
-	StateCode     string `json:"state_code"`
-	BankName      string `json:"bank_name"`
-	AccountNumber string `json:"account_number"`
-	IFSCCode      string `json:"ifsc_code"`
-	UPIID         string `json:"upi_id"`
-	IsActive      *bool  `json:"is_active"`
-	ForceUpdate   *bool  `json:"force_update"`
+	Name          string     `json:"name"`
+	Code          string     `json:"code"`
+	Description   string     `json:"description"`
+	Address       string     `json:"address"`
+	City          string     `json:"city"`
+	State         string     `json:"state"`
+	Pincode       string     `json:"pincode"`
+	Phone         string     `json:"phone"`
+	Email         string     `json:"email"`
+	GSTIN         string     `json:"gstin"`
+	PAN           pii.String `json:"pan"`
+	StateCode     string     `json:"state_code"`
+	BankName      pii.String `json:"bank_name"`
+	AccountNumber pii.String `json:"account_number"`
+	IFSCCode      pii.String `json:"ifsc_code"`
+	UPIID         pii.String `json:"upi_id"`
+	IsActive      *bool      `json:"is_active"`
+	ForceUpdate   *bool      `json:"force_update"`
 }
 
 type storeUserInput struct {
@@ -918,6 +919,7 @@ func wipeStoreOperationalData(tx *gorm.DB, ownerID uuid.UUID, scopes storeResetS
 			return err
 		}
 		if err := wipeStoreScopeModels(tx, ownerID,
+			&models.StaffAdvanceRequest{}, // before the advances they point to
 			&models.StaffAdvancePayment{},
 			&models.StaffDeduction{},
 			&models.StaffExtraAmount{},
@@ -932,6 +934,7 @@ func wipeStoreOperationalData(tx *gorm.DB, ownerID uuid.UUID, scopes storeResetS
 			{&models.Payroll{}, "staff_id", "payroll records", "Staff & payroll"},
 			{&models.StaffDeduction{}, "staff_id", "staff deductions", "Staff & payroll"},
 			{&models.StaffAdvancePayment{}, "staff_id", "staff advance payments", "Staff & payroll"},
+			{&models.StaffAdvanceRequest{}, "staff_id", "staff advance requests", "Staff & payroll"},
 			{&models.StaffExtraAmount{}, "staff_id", "staff extra amounts", "Staff & payroll"},
 		}); err != nil {
 			return err

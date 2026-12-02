@@ -9,6 +9,8 @@ import (
 
 	"truerp/models"
 	"truerp/utils"
+
+	"github.com/google/uuid"
 )
 
 // agentClient registers a user-bound client (as the OAuth clients UI does)
@@ -168,6 +170,24 @@ func TestStaffChat(t *testing.T) {
 	nsid := open("")
 	if res := call(nsid, "", "list_parties", `{}`); !res.IsError || !strings.Contains(text(res), "STAFF_NOT_IDENTIFIED") {
 		t.Fatalf("no identity: %s", text(res))
+	}
+
+	// Store turns chat access off: a clear message instead of "not linked".
+	row := models.PageFeatureSettings{ID: uuid.New(), StoreID: f.owner.StoreID, PagesJSON: `{"/settings/chat-access":false}`}
+	if err := utils.DB.AutoMigrate(&models.PageFeatureSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := utils.DB.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	// Same number written differently: skips the cached 15-minute token.
+	const fresh = "phone:919999900000"
+	fsid := open(fresh)
+	if res := call(fsid, fresh, "list_parties", `{}`); !res.IsError || !strings.Contains(text(res), "CHAT_ACCESS_DISABLED") {
+		t.Fatalf("disabled list_parties: %s", text(res))
+	}
+	if res := call(fsid, fresh, "my_chat_access", `{}`); !strings.Contains(text(res), `"enabled": false`) {
+		t.Fatalf("disabled my_chat_access: %s", text(res))
 	}
 
 	if res := call(sid, who, "unlink_my_chat", `{}`); res.IsError || !strings.Contains(text(res), `"unlinked": true`) {

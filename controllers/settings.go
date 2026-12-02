@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
 )
 
 // Invoice Settings Controllers
@@ -1142,11 +1143,6 @@ func GetBusinessUsers(c *gin.Context) {
 		return
 	}
 
-	if !canManageUsers(actor.Role) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Insufficient permissions to manage users"})
-		return
-	}
-
 	var users []models.User
 	if utils.IsSuperAdminRole(actor.Role) && c.Query("all") == "true" {
 		if err := utils.DB.Where("is_store_owner = ?", false).Order("created_at ASC").Find(&users).Error; err != nil {
@@ -1173,9 +1169,20 @@ func GetBusinessUsers(c *gin.Context) {
 		storeNames[s.ID] = s.Name
 	}
 
+	userIDs := make([]uuid.UUID, 0, len(users))
+	for _, u := range users {
+		userIDs = append(userIDs, u.ID)
+	}
+	customByUser, err := customRolesByUser(utils.DB, userIDs...)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch user roles"})
+		return
+	}
+
 	out := make([]gin.H, 0, len(users))
 	for _, u := range users {
 		resp := storeUserResponse(u)
+		addUserRoles(resp, u, customByUser[u.ID])
 		if u.StoreID != nil {
 			if name, ok := storeNames[*u.StoreID]; ok {
 				resp["store_name"] = name
@@ -1195,11 +1202,6 @@ func CreateBusinessUser(c *gin.Context) {
 		return
 	}
 
-	if !canManageUsers(actor.Role) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Insufficient permissions to create users"})
-		return
-	}
-
 	var input struct {
 		Name     string   `json:"name"`
 		Email    string   `json:"email"`
@@ -1208,10 +1210,26 @@ func CreateBusinessUser(c *gin.Context) {
 		Role     string   `json:"role"`
 		StoreID  *string  `json:"store_id"`
 		StoreIDs []string `json:"store_ids"`
+		// Roles and CustomRoleIDs assign any number of roles; when either is
+		// sent, Role is ignored.
+		Roles         []string `json:"roles"`
+		CustomRoleIDs []string `json:"custom_role_ids"`
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request data", "fields": gin.H{"_form": "Invalid request data"}})
 		return
+	}
+
+	var roleAssignment *roleSet
+	if input.Roles != nil || input.CustomRoleIDs != nil {
+		set, err := resolveRoleSet(utils.DB, actor, input.Roles, input.CustomRoleIDs, roleSet{})
+		if err != nil {
+			status, msg := roleErrorStatus(err)
+			c.JSON(status, gin.H{"error": msg, "fields": gin.H{"role": msg}})
+			return
+		}
+		roleAssignment = &set
+		input.Role = set.primary()
 	}
 
 	form, fieldErrs := utils.ValidateStoreUserForm(utils.StoreUserFormInput{
@@ -1227,6 +1245,15 @@ func CreateBusinessUser(c *gin.Context) {
 			"error":  "Store admins can only create admin or staff users",
 			"fields": gin.H{"role": "Select admin or staff"},
 		})
+		return
+	}
+
+	grant := roleSet{builtin: []string{form.Role}}
+	if roleAssignment != nil {
+		grant = *roleAssignment
+	}
+	if !grantsWithin(c, grant) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "You can't give someone more access than you have"})
 		return
 	}
 
@@ -1313,7 +1340,19 @@ func CreateBusinessUser(c *gin.Context) {
 		IsActive: true,
 	}
 
-	if err := utils.DB.Create(&newUser).Error; err != nil {
+	if roleAssignment != nil {
+		newUser.BuiltinRoles = roleAssignment.builtinColumn()
+	}
+	err = utils.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&newUser).Error; err != nil {
+			return err
+		}
+		if roleAssignment != nil {
+			return setCustomRoles(tx, newUser.ID, roleAssignment.custom)
+		}
+		return nil
+	})
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create user"})
 		return
 	}
@@ -1339,7 +1378,9 @@ func CreateBusinessUser(c *gin.Context) {
 		"",
 	)
 
-	c.JSON(http.StatusCreated, storeUserResponse(newUser))
+	resp := storeUserResponse(newUser)
+	addRolesFor(resp, newUser)
+	c.JSON(http.StatusCreated, resp)
 }
 
 // Delete Business User
@@ -1348,11 +1389,6 @@ func DeleteBusinessUser(c *gin.Context) {
 	actor, err := loadActor(c)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
-		return
-	}
-
-	if !canManageUsers(actor.Role) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Insufficient permissions to delete users"})
 		return
 	}
 
@@ -1369,6 +1405,11 @@ func DeleteBusinessUser(c *gin.Context) {
 
 	if !actorCanAccessUser(c, actor, targetUser) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "User does not belong to your store"})
+		return
+	}
+
+	if targetUser.ID != actor.ID && outranks(c, targetUser) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "This user has more access than you, so you can't delete their account"})
 		return
 	}
 

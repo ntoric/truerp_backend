@@ -52,6 +52,8 @@ services:
       # LOCAL_STORAGE_BASE_URL: https://truerp-backend.ntoric.com/uploads
       LOCAL_STORAGE_BASE_URL: ${LOCAL_STORAGE_BASE_URL:-/uploads}
       JWT_SECRET: ${JWT_SECRET:-change-me-to-a-long-random-string}
+      PII_ENCRYPTION_KEY: ${PII_ENCRYPTION_KEY:-}
+      PII_ENCRYPTION_OLD_KEYS: ${PII_ENCRYPTION_OLD_KEYS:-}
       SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:-ntoric.com@gmail.com}
       SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-As@12345}
       SUPER_ADMIN_NAME: ${SUPER_ADMIN_NAME:-Super Admin}

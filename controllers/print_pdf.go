@@ -399,12 +399,12 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 			pdf.MultiCell(colW-30, 4.6, sanitizePDFText(v), "", "L", false)
 		}
 		kv("Name", business.Name)
-		kv("IFSC Code", business.IFSCCode)
-		kv("Account No", business.AccountNumber)
-		kv("Bank", business.BankName)
+		kv("IFSC Code", string(business.IFSCCode))
+		kv("Account No", string(business.AccountNumber))
+		kv("Bank", string(business.BankName))
 		leftEnd = pdf.GetY()
 	}
-	if custom.Miscellaneous.ShowQRCode && business != nil && strings.TrimSpace(business.UPIID) != "" {
+	if custom.Miscellaneous.ShowQRCode && business != nil && strings.TrimSpace(string(business.UPIID)) != "" {
 		pdf.SetXY(leftM, leftEnd+3)
 		pdf.SetFont("Arial", "B", fontSize-1)
 		pdf.SetTextColor(30, 30, 30)
@@ -412,8 +412,8 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 		pdf.SetX(leftM)
 		pdf.SetFont("Arial", "", fontSize-2)
 		pdf.SetTextColor(55, 55, 55)
-		pdf.MultiCell(colW, 4.6, "UPI ID: "+sanitizePDFText(business.UPIID), "", "L", false)
-		if png := upiQRPNG(business.UPIID, business.Name, invoice.TotalAmount); png != nil {
+		pdf.MultiCell(colW, 4.6, "UPI ID: "+sanitizePDFText(string(business.UPIID)), "", "L", false)
+		if png := upiQRPNG(string(business.UPIID), business.Name, invoice.TotalAmount); png != nil {
 			name := "upi-qr"
 			if info, name := safeRegisterImage(pdf, name, "PNG", png); info != nil {
 				qrSize := 26.0

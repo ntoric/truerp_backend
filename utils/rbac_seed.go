@@ -135,7 +135,7 @@ var permissionCatalog = []permDef{
 	{"products.create", "Products", "Add products", "Create new products or services.", grantTo(permA, permM)},
 	{"products.update", "Products", "Edit products", "Change product names, prices, tax rates and other details.", grantTo(permA, permM)},
 	{"products.delete", "Products", "Delete products", "Permanently remove a product.", grantTo(permA)},
-	{"products.cost_price", "Products", "See purchase (cost) price", "Show what you paid for items. Without this, cost and margin are hidden.", grantTo(permA, permM, permC)},
+	{"products.cost_price", "Products", "See purchase (cost) price", "Show what you paid for items. Without this, cost and margin are hidden. The POS screen has its own permission.", grantTo(permA, permM, permC)},
 	{"products.import", "Products", "Import products", "Bulk-add products from an Excel or CSV file.", grantTo(permA, permM)},
 	{"categories.manage", "Products", "Manage product categories", "Add, rename or remove product categories.", grantTo(permA, permM)},
 
@@ -148,6 +148,7 @@ var permissionCatalog = []permDef{
 	// Cash & bank
 	{"cash_bank.read", "Cash & bank", "View cash & bank balances", "See cash in hand, bank account balances and transactions.", grantTo(permA, permM, permC)},
 	{"cash_bank.manage", "Cash & bank", "Manage cash & bank accounts", "Add bank accounts, record deposits, withdrawals and transfers.", grantTo(permA, permC)},
+	{"cash_bank.delete", "Cash & bank", "Delete cash & bank transactions", "Permanently remove a cash or bank transaction and reverse its effect on the balance.", nil},
 
 	// Accounting
 	{"accounting.read", "Accounting", "View accounts & ledgers", "See the chart of accounts, ledgers, trial balance and balance sheet.", grantTo(permA, permC)},
@@ -176,12 +177,21 @@ var permissionCatalog = []permDef{
 	{"attendance.reminders", "Staff & payroll", "Manage attendance reminders", "Set up automatic attendance reminder messages.", grantTo(permA, permM)},
 	{"payroll.read", "Staff & payroll", "View payroll", "See payroll runs and salary slips.", grantTo(permA, permC)},
 	{"payroll.run", "Staff & payroll", "Run payroll & pay salaries", "Calculate salaries for a month and record salary payments.", grantTo(permA, permC)},
-	{"payroll.advances", "Staff & payroll", "Manage advances & deductions", "Give salary advances and add bonuses, fines or other deductions.", grantTo(permA, permC)},
+	{"payroll.advances", "Staff & payroll", "Manage advances & deductions", "Give salary advances, approve or reject advance requests, and add bonuses, fines or other deductions.", grantTo(permA, permC)},
+
+	// My Work: people's own records, through the staff record linked to their login
+	{"my_work.attendance", "My Work (own records)", "View own attendance", "See their own attendance and history.", grantTo(permA, permM, permC, permS)},
+	{"my_work.mark", "My Work (own records)", "Mark own attendance", "Check in and out for today, or mark themselves half-day or absent.", grantTo(permA, permM, permC, permS)},
+	{"my_work.salary", "My Work (own records)", "View own salary", "See their own salary, bank details on file and balance due.", grantTo(permA, permM, permC, permS)},
+	{"my_work.payroll", "My Work (own records)", "View own payrolls & payments", "See their own payrolls and the payments received.", grantTo(permA, permM, permC, permS)},
+	{"my_work.advances", "My Work (own records)", "View own advances", "See their own salary advances, deductions and extra amounts.", grantTo(permA, permM, permC, permS)},
+	{"my_work.request", "My Work (own records)", "Request salary advance", "Ask for a salary advance, and withdraw a request before it is decided.", grantTo(permA, permM, permC, permS)},
 
 	// POS
 	{"pos.use", "Point of sale (POS)", "Use POS terminal", "Bill walk-in customers from the POS screen.", grantTo(permA, permM, permS)},
 	{"pos.sessions", "Point of sale (POS)", "View POS session history", "See past register sessions, opening and closing cash.", grantTo(permA, permM, permC)},
 	{"pos.close_any", "Point of sale (POS)", "Close any user's register", "Close a POS session opened by another user.", grantTo(permA, permM)},
+	{"pos.cost_price", "Point of sale (POS)", "See purchase price in POS", "Show purchase price, cost and margin of items on the POS screen.", grantTo(permA, permM, permC)},
 
 	// Marketing & loyalty
 	{"marketing.read", "Marketing & loyalty", "View campaigns", "See SMS, WhatsApp and email campaigns and their results.", grantTo(permA, permM)},
@@ -234,6 +244,16 @@ var defaultRoleTemplates = []roleTemplate{
 	{RoleKeyManager, "Manager", "Sales, purchases, stock, staff and attendance. No deleting records, accounting or salaries."},
 	{RoleKeyAccountant, "Accountant", "Books and money: payments, expenses, accounting, GST, payroll and reports. No stock or product changes."},
 	{RoleKeyStaff, "Staff", "Counter billing: create invoices and estimates, take payments, use POS, add customers."},
+}
+
+// ReservedRoleNames lists built-in role names in lower case. Custom roles can't
+// use them: EnsureDefaultRoles would adopt such a role as the built-in one.
+func ReservedRoleNames() []string {
+	names := make([]string, 0, len(defaultRoleTemplates)+1)
+	for _, t := range defaultRoleTemplates {
+		names = append(names, strings.ToLower(t.Name))
+	}
+	return append(names, "owner")
 }
 
 func templateHas(def permDef, roleKey string) bool {
@@ -297,6 +317,14 @@ func splitPermKey(key string) (resource, action string) {
 	return key, ""
 }
 
+// splitFrom maps a permission to the older one it was split from. On upgrade it
+// goes to every role holding the older one, built-in or custom, rather than by
+// template, so nobody gains or loses access.
+var splitFrom = map[string]string{
+	"pos.cost_price":  "products.cost_price",
+	"my_work.request": "my_work.advances",
+}
+
 // SeedPermissions brings the permissions table in line with the catalog:
 // missing permissions are created and labels/descriptions are refreshed.
 // Permissions created here are granted to every existing system role whose
@@ -349,11 +377,41 @@ func SeedPermissions(db *gorm.DB) {
 		return
 	}
 
+	var byTemplate []models.Permission
+	for _, p := range created {
+		source, ok := byName[splitFrom[p.Name]]
+		if !ok {
+			byTemplate = append(byTemplate, p)
+			continue
+		}
+		err := db.Exec("INSERT INTO role_permissions (role_id, permission_id) SELECT role_id, ? FROM role_permissions WHERE permission_id = ?",
+			p.ID, source.ID).Error
+		if err != nil {
+			log.Printf("Warning: failed to grant %s: %v", p.Name, err)
+		}
+	}
+
+	// Nobody may edit users holding access they lack themselves (Access.Covers).
+	// The built-in roles just gained My Work, so roles that manage users need it
+	// too or they could no longer edit those users.
+	for _, p := range byTemplate {
+		if p.Resource != "my_work" {
+			continue
+		}
+		err := db.Exec(`INSERT INTO role_permissions (role_id, permission_id)
+			SELECT roles.id, ? FROM roles WHERE COALESCE(roles.system_key, '') = '' AND roles.id IN (
+				SELECT rp.role_id FROM role_permissions rp JOIN permissions ON permissions.id = rp.permission_id
+				WHERE permissions.name IN ('users.create', 'users.update', 'users.delete'))`, p.ID).Error
+		if err != nil {
+			log.Printf("Warning: failed to grant %s: %v", p.Name, err)
+		}
+	}
+
 	var systemRoles []models.Role
 	db.Where("system_key <> ''").Find(&systemRoles)
 	for i := range systemRoles {
 		role := &systemRoles[i]
-		grant := filterPermissions(created, func(p models.Permission) bool {
+		grant := filterPermissions(byTemplate, func(p models.Permission) bool {
 			return templateHas(catalogByKey[p.Name], role.SystemKey)
 		})
 		if len(grant) > 0 {
