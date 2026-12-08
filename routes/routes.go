@@ -1070,6 +1070,7 @@ func SetupRoutes(r *gin.Engine) {
 		marketing.GET("/calendar", controllers.GetMarketingCalendar)
 		marketing.POST("/audience/preview", controllers.PreviewMarketingAudience)
 		marketing.POST("/test", controllers.TestMarketingMessage)
+		marketing.POST("/banner", controllers.UploadMarketingBanner)
 		marketing.GET("/campaigns", controllers.ListMarketingCampaigns)
 		marketing.POST("/campaigns", controllers.CreateMarketingCampaign)
 		marketing.GET("/campaigns/:id", controllers.GetMarketingCampaign)
