@@ -614,3 +614,66 @@ func GetWebhookStats(c *gin.Context) {
 		"by_store": stores, "series": series, "retention_days": webhookLogKeepDays(),
 	})
 }
+
+// ListWebhookEndpoints lists the webhook URLs gateways should call: one per
+// store with WhatsApp settings saved (the token is created on first listing,
+// as on the store's Marketing page), with when each last received a request.
+//
+//	GET /api/v1/developer-settings/webhooks/endpoints
+func ListWebhookEndpoints(c *gin.Context) {
+	var settings []models.WhatsAppInvoiceSettings
+	if err := utils.DB.Order("created_at ASC").Find(&settings).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load webhook endpoints"})
+		return
+	}
+
+	type activity struct {
+		UserID uuid.UUID
+		Count  int64
+	}
+	var recent []activity
+	utils.DB.Model(&models.WebhookLog{}).
+		Select("user_id, COUNT(*) AS count").
+		Where("source = ? AND user_id IS NOT NULL AND created_at >= ?", "whatsapp", time.Now().Add(-24*time.Hour)).
+		Group("user_id").Scan(&recent)
+	last24 := map[uuid.UUID]int64{}
+	for _, r := range recent {
+		last24[r.UserID] = r.Count
+	}
+
+	ids := make([]uuid.UUID, 0, len(settings))
+	for _, s := range settings {
+		ids = append(ids, s.UserID)
+	}
+	names := webhookStoreNames(ids)
+
+	out := make([]gin.H, 0, len(settings))
+	for _, s := range settings {
+		s, ok := ensureWhatsAppInboundToken(s.UserID)
+		if !ok || s.InboundToken == "" {
+			continue
+		}
+		base := whatsAppInvoicePublicBaseURL(s)
+		path := "/api/v1/public/whatsapp-webhook/" + s.InboundToken
+		item := gin.H{
+			"source":           "whatsapp",
+			"store_id":         s.UserID,
+			"store_name":       names[s.UserID],
+			"provider":         normalizeWhatsAppProvider(s.Provider),
+			"enabled":          s.Enabled,
+			"method":           "POST",
+			"webhook_url":      base + path,
+			"has_public_base":  base != "",
+			"verify_token":     s.InboundToken,
+			"received_24h":     last24[s.UserID],
+			"last_received_at": nil,
+		}
+		var latest models.WebhookLog
+		if err := utils.DB.Select("created_at").Where("source = ? AND user_id = ?", "whatsapp", s.UserID).
+			Order("created_at DESC").Limit(1).Find(&latest).Error; err == nil && !latest.CreatedAt.IsZero() {
+			item["last_received_at"] = latest.CreatedAt
+		}
+		out = append(out, item)
+	}
+	c.JSON(http.StatusOK, gin.H{"endpoints": out})
+}

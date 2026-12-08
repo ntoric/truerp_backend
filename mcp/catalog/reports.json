@@ -446,7 +446,7 @@
   },
   {
     "name": "get_top_selling_items",
-    "description": "Top 25 selling items for a period, ranked by net sale amount (by=amount, default) or net quantity (by=quantity). Per item: rank, bills, quantity sold, returned and net, sale amount, apportioned invoice discount, returns, net amount, average selling price and share % of all items sold; plus totals across every item sold. Use it for 'best sellers', 'top products' or 'most sold items'. Amounts exclude tax and are net of discounts and of sales returns / credit notes against the period's invoices. Net amounts reconcile with get_product_profit_report for the same period.",
+    "description": "Top 25 selling items for a period, ranked by net sale amount (by=amount, default), net quantity (by=quantity), or net quantity within each unit of measure (by=unit: a groups list, one per unit such as pcs/kg/ltr, each with its own top 25, totals and share of sales — use it when items are sold in different units). Per item: rank, bills, quantity sold, returned and net, sale amount, apportioned invoice discount, returns, net amount, average selling price and share % of all items sold; plus totals across every item sold. Use it for 'best sellers', 'top products' or 'most sold items'. Amounts exclude tax and are net of discounts and of sales returns / credit notes against the period's invoices. Net amounts reconcile with get_product_profit_report for the same period.",
     "spec": {
       "kind": "endpoint",
       "method": "GET",
@@ -467,9 +467,10 @@
           "type": "string",
           "enum": [
             "amount",
-            "quantity"
+            "quantity",
+            "unit"
           ],
-          "description": "Rank by net sale amount (default) or net quantity"
+          "description": "Rank by net sale amount (default), net quantity, or net quantity within each unit of measure"
         },
         "period": {
           "type": "string",

@@ -128,6 +128,22 @@ func TestWebhookLoggerRecordsWhatsAppWebhooks(t *testing.T) {
 		t.Fatalf("series total = %v", sum)
 	}
 
+	// Endpoints: the store's full URL, with its activity.
+	r.GET("/endpoints", ListWebhookEndpoints)
+	var eps struct {
+		Endpoints []map[string]interface{} `json:"endpoints"`
+	}
+	json.Unmarshal(do(http.MethodGet, "/endpoints", "", "").Body.Bytes(), &eps)
+	if len(eps.Endpoints) != 1 {
+		t.Fatalf("endpoints = %+v", eps)
+	}
+	ep := eps.Endpoints[0]
+	if !strings.HasSuffix(ep["webhook_url"].(string), "/api/v1/public/whatsapp-webhook/"+token) ||
+		ep["store_name"] != "Sharma Stores" || ep["verify_token"] != token ||
+		ep["received_24h"].(float64) != 4 || ep["last_received_at"] == nil {
+		t.Fatalf("endpoint = %+v", ep)
+	}
+
 	// Purge with a filter, then everything.
 	var del map[string]interface{}
 	json.Unmarshal(do(http.MethodDelete, "/logs?outcome=unknown_token", "", "").Body.Bytes(), &del)

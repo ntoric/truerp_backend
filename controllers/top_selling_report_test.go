@@ -3,6 +3,7 @@ package controllers
 import (
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 	"truerp/models"
 
@@ -97,7 +98,7 @@ func TestTopSellingItemsLimitedTo25(t *testing.T) {
 	for i := 1; i <= 30; i++ {
 		id := uuid.New()
 		name := fmt.Sprintf("Item %02d", i)
-		db.Create(&models.Product{ID: id, UserID: userID, Name: name})
+		db.Create(&models.Product{ID: id, UserID: userID, Name: name, SKU: name})
 		items = append(items, models.InvoiceItem{ID: uuid.New(), ProductID: &id, Description: name, Quantity: float64(i), UnitPrice: 10})
 	}
 	db.Create(&models.Invoice{
@@ -117,5 +118,60 @@ func TestTopSellingItemsLimitedTo25(t *testing.T) {
 	}
 	if r.NetQuantity != 465 || r.TopNetQuantity != 450 {
 		t.Fatalf("net=%.2f top=%.2f", r.NetQuantity, r.TopNetQuantity)
+	}
+}
+
+func TestTopSellingItemsByUnit(t *testing.T) {
+	db := setupBillwiseProfitTestDB(t)
+	userID := uuid.New()
+	partyID := uuid.New()
+	db.Create(&models.Party{ID: partyID, UserID: userID, Name: "Acme", PartyType: "customer"})
+
+	rice, sugar, soap := uuid.New(), uuid.New(), uuid.New()
+	db.Create(&models.Product{ID: rice, UserID: userID, Name: "Rice", SKU: "R1", Unit: "kg"})
+	db.Create(&models.Product{ID: sugar, UserID: userID, Name: "Sugar", SKU: "S1", Unit: "KG "}) // same unit, different spelling
+	db.Create(&models.Product{ID: soap, UserID: userID, Name: "Soap", SKU: "P1", Unit: "pcs"})
+
+	// Soap sells the most units (200 pcs) but kg items sell for more.
+	db.Create(&models.Invoice{
+		ID: uuid.New(), UserID: userID, PartyID: partyID, InvoiceNumber: "INV-1",
+		Date: day(2026, 3, 5), Status: "paid",
+		Items: []models.InvoiceItem{
+			{ID: uuid.New(), ProductID: &rice, Description: "Rice", Quantity: 50, UnitPrice: 60},
+			{ID: uuid.New(), ProductID: &sugar, Description: "Sugar", Quantity: 80, UnitPrice: 40},
+			{ID: uuid.New(), ProductID: &soap, Description: "Soap", Quantity: 200, UnitPrice: 10},
+			{ID: uuid.New(), Description: "Delivery", Quantity: 1, UnitPrice: 100},
+		},
+	})
+
+	r, err := loadTopSellingItemsReport(userID, "monthly", "2026-03-15", "", "", "unit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.By != "unit" || len(r.Items) != 0 || r.ItemCount != 4 {
+		t.Fatalf("by=%s items=%d item_count=%d", r.By, len(r.Items), r.ItemCount)
+	}
+	if len(r.Groups) != 3 {
+		t.Fatalf("groups = %+v", r.Groups)
+	}
+	kg, pcs, none := r.Groups[0], r.Groups[1], r.Groups[2]
+	if !strings.EqualFold(strings.TrimSpace(kg.Unit), "kg") || kg.NetAmount != 6200 || kg.NetQuantity != 130 || kg.ItemCount != 2 {
+		t.Fatalf("kg group = %+v", kg)
+	}
+	if kg.Items[0].ProductName != "Sugar" || kg.Items[1].ProductName != "Rice" || kg.Items[0].Rank != 1 || kg.Items[1].Rank != 2 {
+		t.Fatalf("kg order: %s, %s", kg.Items[0].ProductName, kg.Items[1].ProductName)
+	}
+	if math.Abs(kg.Items[0].SharePct-61.54) > 0.01 || kg.TopSharePct != 100 {
+		t.Fatalf("kg shares: sugar=%.2f top=%.2f", kg.Items[0].SharePct, kg.TopSharePct)
+	}
+	if pcs.Unit != "pcs" || pcs.NetQuantity != 200 || math.Abs(pcs.AmountSharePct-24.10) > 0.01 {
+		t.Fatalf("pcs group = %+v", pcs)
+	}
+	if none.Unit != "" || none.Items[0].ProductName != "Delivery" {
+		t.Fatalf("no-unit group = %+v", none)
+	}
+
+	if _, err := buildTopSellingItemsPDF(r); err != nil {
+		t.Fatalf("pdf: %v", err)
 	}
 }

@@ -1138,6 +1138,7 @@ func SetupRoutes(r *gin.Engine) {
 		developerSettings.DELETE("/webhooks/logs", controllers.DeleteWebhookLogs)
 		developerSettings.GET("/webhooks/logs/:id", controllers.GetWebhookLog)
 		developerSettings.GET("/webhooks/stats", controllers.GetWebhookStats)
+		developerSettings.GET("/webhooks/endpoints", controllers.ListWebhookEndpoints)
 	}
 
 	// Page / menu feature flags (read: any auth user; write: super admin)
