@@ -12,9 +12,10 @@ import (
 // encryptedColumns lists every column declared as pii.String.
 // TestEncryptedColumnsCoverModels keeps it in step with the models.
 var encryptedColumns = map[string][]string{
-	"staffs":     {"account_number", "ifsc_code", "aadhar_number", "pan_number"},
-	"businesses": {"pan", "bank_name", "account_number", "ifsc_code", "upi_id"},
-	"stores":     {"pan", "bank_name", "account_number", "ifsc_code", "upi_id"},
+	"staffs":       {"account_number", "ifsc_code", "aadhar_number", "pan_number"},
+	"businesses":   {"pan", "bank_name", "account_number", "ifsc_code", "upi_id"},
+	"stores":       {"pan", "bank_name", "account_number", "ifsc_code", "upi_id"},
+	"webhook_logs": {"headers", "body"},
 }
 
 // EncryptStoredDetails encrypts bank and identity details stored before
