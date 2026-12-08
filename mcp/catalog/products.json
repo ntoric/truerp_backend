@@ -1094,6 +1094,46 @@
     }
   },
   {
+    "name": "bulk_create_categories",
+    "description": "Create many product categories at once. Blank names are ignored; names that already exist (case-insensitive) or repeat in the list are skipped and returned under skipped.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/categories/bulk/create",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "categories": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {"type": "string"},
+              "description": {"type": "string"},
+              "is_active": {"type": "boolean", "description": "Defaults to true"}
+            },
+            "required": ["name"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "categories"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "bulk_delete_categories",
     "description": "Delete many categories at once.",
     "spec": {
@@ -1218,6 +1258,46 @@
       },
       "required": [
         "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "bulk_create_expense_categories",
+    "description": "Create many expense categories at once, each with its expense ledger account. Blank names are ignored; names that already exist (case-insensitive) or repeat in the list are skipped and returned under skipped.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/v1/expense-categories/bulk/create",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "categories": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {"type": "string"},
+              "description": {"type": "string"},
+              "is_active": {"type": "boolean", "description": "Defaults to true"}
+            },
+            "required": ["name"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "categories"
       ],
       "additionalProperties": false
     }

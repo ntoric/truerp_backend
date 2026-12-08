@@ -110,6 +110,7 @@ GET /dashboard/gst-report: gst.read
 GET /dashboard/daily-report: reports.read
 GET /dashboard/periodic-report: reports.read
 GET /dashboard/stock-report: reports.read
+GET /dashboard/top-selling-items: reports.read
 GET /dashboard/party-balance-report: reports.read+parties.balances
 GET /dashboard/profit-loss-report: reports.profit
 GET /dashboard/billwise-profit-report: reports.profit
@@ -120,6 +121,7 @@ POST /dashboard/daily-profit-report/refresh: reports.profit
 GET /dashboard/daily-report/*: reports.read+reports.export
 GET /dashboard/periodic-report/*: reports.read+reports.export
 GET /dashboard/stock-report/*: reports.read+reports.export+products.cost_price
+GET /dashboard/top-selling-items/*: reports.read+reports.export
 GET /dashboard/profit-loss-report/*: reports.profit+reports.export
 GET /dashboard/billwise-profit-report/*: reports.profit+reports.export
 GET /dashboard/daily-profit-report/*: reports.profit+reports.export

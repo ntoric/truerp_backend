@@ -210,6 +210,7 @@ func SetupRoutes(r *gin.Engine) {
 	{
 		expenseCategories.GET("", controllers.GetExpenseCategories)
 		expenseCategories.POST("", controllers.CreateExpenseCategory)
+		expenseCategories.POST("/bulk/create", controllers.BulkCreateExpenseCategories)
 		expenseCategories.GET("/:id", controllers.GetExpenseCategory)
 		expenseCategories.PUT("/:id", controllers.UpdateExpenseCategory)
 		expenseCategories.DELETE("/:id", controllers.DeleteExpenseCategory)
@@ -246,6 +247,9 @@ func SetupRoutes(r *gin.Engine) {
 		dashboard.GET("/stock-report", controllers.GetStockReport)
 		dashboard.GET("/stock-report/excel", controllers.ExportStockReportExcel)
 		dashboard.GET("/stock-report/pdf", controllers.ExportStockReportPDF)
+		dashboard.GET("/top-selling-items", controllers.GetTopSellingItemsReport)
+		dashboard.GET("/top-selling-items/excel", controllers.ExportTopSellingItemsReportExcel)
+		dashboard.GET("/top-selling-items/pdf", controllers.ExportTopSellingItemsReportPDF)
 		dashboard.GET("/party-balance-report", controllers.GetPartyBalanceReport)
 		dashboard.GET("/party-balance-report/excel", controllers.ExportPartyBalanceReportExcel)
 		dashboard.GET("/party-balance-report/pdf", controllers.ExportPartyBalanceReportPDF)
@@ -282,6 +286,7 @@ func SetupRoutes(r *gin.Engine) {
 	{
 		categories.GET("", controllers.GetCategories)
 		categories.POST("", controllers.CreateCategory)
+		categories.POST("/bulk/create", controllers.BulkCreateCategories)
 		categories.POST("/bulk/delete", controllers.BulkDeleteCategories)
 		categories.POST("/bulk/update-status", controllers.BulkUpdateCategoryStatus)
 		categories.GET("/:id", controllers.GetCategory)

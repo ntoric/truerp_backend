@@ -137,6 +137,7 @@
       "get_billwise_profit_report",
       "get_invoice_profit",
       "get_product_profit_report",
+      "get_top_selling_items",
       "get_sales_report",
       "get_outstanding_report",
       "get_stock_report",

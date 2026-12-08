@@ -445,6 +445,59 @@
     }
   },
   {
+    "name": "get_top_selling_items",
+    "description": "Top 25 selling items for a period, ranked by net sale amount (by=amount, default) or net quantity (by=quantity). Per item: rank, bills, quantity sold, returned and net, sale amount, apportioned invoice discount, returns, net amount, average selling price and share % of all items sold; plus totals across every item sold. Use it for 'best sellers', 'top products' or 'most sold items'. Amounts exclude tax and are net of discounts and of sales returns / credit notes against the period's invoices. Net amounts reconcile with get_product_profit_report for the same period.",
+    "spec": {
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/v1/dashboard/top-selling-items",
+      "param_style": "auto",
+      "paginated": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string",
+          "enum": [
+            "amount",
+            "quantity"
+          ],
+          "description": "Rank by net sale amount (default) or net quantity"
+        },
+        "period": {
+          "type": "string",
+          "enum": [
+            "daily",
+            "weekly",
+            "monthly",
+            "yearly"
+          ],
+          "description": "Period grain (default monthly). Ignored when start_date and end_date are given."
+        },
+        "date": {
+          "type": "string",
+          "description": "Anchor date inside the period, YYYY-MM-DD (default today)"
+        },
+        "start_date": {
+          "type": "string",
+          "description": "Custom range start, YYYY-MM-DD — use with end_date; overrides period"
+        },
+        "end_date": {
+          "type": "string",
+          "description": "Custom range end, YYYY-MM-DD (inclusive)"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "get_daily_profit_report",
     "description": "Materialized per-day profit rows.",
     "spec": {

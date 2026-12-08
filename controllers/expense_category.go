@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 func GetExpenseCategories(c *gin.Context) {
@@ -163,4 +164,59 @@ func DeleteExpenseCategory(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Expense category deleted successfully"})
+}
+
+// BulkCreateExpenseCategories creates many expense categories, and the
+// expense ledger account for each, in one transaction. Blank names are
+// ignored; names that already exist (case-insensitive) or repeat within the
+// request are skipped and reported back.
+func BulkCreateExpenseCategories(c *gin.Context) {
+	userID := c.MustGet("user_id").(uuid.UUID)
+
+	items, ok := bindBulkCategories(c)
+	if !ok {
+		return
+	}
+	var existingNames []string
+	if err := utils.DB.Model(&models.ExpenseCategory{}).
+		Where("user_id = ?", userID).
+		Pluck("name", &existingNames).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch expense categories"})
+		return
+	}
+	rows, skipped := planBulkCategories(existingNames, items)
+
+	toCreate := make([]models.ExpenseCategory, 0, len(rows))
+	for _, row := range rows {
+		toCreate = append(toCreate, models.ExpenseCategory{
+			ID:          uuid.New(),
+			UserID:      userID,
+			Name:        row.Name,
+			Description: row.Description,
+			IsActive:    row.active(),
+		})
+	}
+
+	if len(toCreate) > 0 {
+		err := utils.DB.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Create(&toCreate).Error; err != nil {
+				return err
+			}
+			if err := storeInactive(tx, &models.ExpenseCategory{}, userID, rows, func(i int) uuid.UUID { return toCreate[i].ID }, func(i int) { toCreate[i].IsActive = false }); err != nil {
+				return err
+			}
+			for _, cat := range toCreate {
+				if _, err := utils.EnsureExpenseCategoryAccount(tx, userID, cat.Name); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create expense categories"})
+			return
+		}
+	}
+
+	respondBulkCategories(c, toCreate, len(toCreate), skipped)
 }

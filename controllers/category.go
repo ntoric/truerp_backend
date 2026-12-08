@@ -286,3 +286,52 @@ func BulkUpdateCategoryStatus(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{"message": "Categories updated successfully"})
 }
+
+// BulkCreateCategories creates many categories in one transaction. Blank
+// names are ignored; names that already exist (case-insensitive) or repeat
+// within the request are skipped and reported back rather than failing the
+// whole batch.
+func BulkCreateCategories(c *gin.Context) {
+	userID := c.MustGet("user_id").(uuid.UUID)
+
+	items, ok := bindBulkCategories(c)
+	if !ok {
+		return
+	}
+	var existingNames []string
+	if err := utils.DB.Model(&models.Category{}).
+		Where("user_id = ?", userID).
+		Pluck("name", &existingNames).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch categories"})
+		return
+	}
+	rows, skipped := planBulkCategories(existingNames, items)
+
+	toCreate := make([]models.Category, 0, len(rows))
+	for _, row := range rows {
+		toCreate = append(toCreate, models.Category{
+			ID:          uuid.New(),
+			UserID:      userID,
+			Name:        row.Name,
+			Description: row.Description,
+			ParentID:    row.ParentID,
+			IsActive:    row.active(),
+		})
+	}
+
+	if len(toCreate) > 0 {
+		err := utils.DB.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Create(&toCreate).Error; err != nil {
+				return err
+			}
+			return storeInactive(tx, &models.Category{}, userID, rows, func(i int) uuid.UUID { return toCreate[i].ID }, func(i int) { toCreate[i].IsActive = false })
+		})
+		if err != nil {
+			fmt.Printf("[DEBUG] BulkCreateCategories - DB error: %v\n", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create categories"})
+			return
+		}
+	}
+
+	respondBulkCategories(c, toCreate, len(toCreate), skipped)
+}

@@ -44,6 +44,7 @@ var defaultPageFeatureKeys = []string{
 	"/reports/profit-loss",
 	"/reports/billwise-profit",
 	"/reports/stock",
+	"/reports/top-selling",
 	"/reports/party-balance",
 	"/reports",
 	"/gst",
