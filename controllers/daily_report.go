@@ -217,6 +217,13 @@ func loadReportForRange(userID uuid.UUID, startDate, endDate string) (models.Dai
 		Where("user_id = ? AND DATE(date) >= ? AND DATE(date) <= ? AND status != ?", userID, startDate, endDate, "cancelled").
 		Select("COALESCE(SUM(tax_total), 0)").Scan(&report.GSTCollected)
 
+	// Balance still to be collected on this period's sales: the remaining
+	// unpaid amount on non-cancelled invoices dated in the range.
+	utils.DB.Model(&models.Invoice{}).
+		Where("user_id = ? AND DATE(date) >= ? AND DATE(date) <= ? AND status != ? AND total_amount - amount_paid > 0.005", userID, startDate, endDate, "cancelled").
+		Select("COALESCE(SUM(total_amount - amount_paid), 0) as total_amount, COUNT(*) as count").
+		Scan(&report.BalanceToCollect)
+
 	report.NetCashFlow = report.PaymentsIn.TotalAmount - report.PaymentsOut.TotalAmount - report.Expenses.TotalAmount - report.ProfitDistributions.TotalAmount
 
 	// Period profit counts each revenue reversal once:
@@ -600,6 +607,7 @@ func writePeriodReportCSV(c *gin.Context, report models.PeriodReport, filename s
 
 	_ = writer.Write([]string{""})
 	_ = writer.Write([]string{"Accounts Payable (total outstanding)", "", fmt.Sprintf("%.2f", report.AccountsPayableTotal)})
+	_ = writer.Write([]string{"Balance to Collect (period sales)", fmt.Sprintf("%d", report.BalanceToCollect.Count), fmt.Sprintf("%.2f", report.BalanceToCollect.TotalAmount)})
 	_ = writer.Write([]string{"GST Collected (Sales)", "", fmt.Sprintf("%.2f", report.GSTCollected)})
 	_ = writer.Write([]string{"Period Profit (Sales − Expenses − Sales Returns/Credit Notes/Refunds)", "", fmt.Sprintf("%.2f", report.DailyProfit)})
 	_ = writer.Write([]string{"Product Profit (sale value − purchase cost on items sold)", "", fmt.Sprintf("%.2f", report.ProductProfit)})
@@ -1103,7 +1111,7 @@ func buildPeriodReportPDF(report models.PeriodReport) ([]byte, error) {
 	}
 
 	cards := []summaryCard{
-		{"Sales", fmt.Sprintf("Rs. %.2f", report.Sales.TotalAmount), fmt.Sprintf("%d invoices", report.Sales.Count), 22, 101, 52},
+		{"Sales", fmt.Sprintf("Rs. %.2f", report.Sales.TotalAmount), fmt.Sprintf("%d invoices · To collect Rs. %.2f", report.Sales.Count, report.BalanceToCollect.TotalAmount), 22, 101, 52},
 		{"Purchase expense", fmt.Sprintf("Rs. %.2f", purchaseExpense), fmt.Sprintf("Purchases %d · Ops expenses %d · AP %.2f", report.Purchases.Count, report.Expenses.Count, report.AccountsPayable.TotalAmount), 154, 52, 18},
 		{"Period profit", fmt.Sprintf("Rs. %.2f", report.DailyProfit), "Sales - expenses - returns/notes", profitR, profitG, profitB},
 		{"Product profit", fmt.Sprintf("Rs. %.2f", report.ProductProfit), "Sale value - purchase cost on items", productR, productG, productB},
@@ -1198,6 +1206,12 @@ func buildPeriodReportPDF(report models.PeriodReport) ([]byte, error) {
 	pdf.CellFormat(colSection, 7, "Accounts Payable (total outstanding)", "1", 0, "L", true, 0, "")
 	pdf.CellFormat(colCount, 7, "-", "1", 0, "R", true, 0, "")
 	pdf.CellFormat(colAmount, 7, fmt.Sprintf("%.2f", report.AccountsPayableTotal), "1", 1, "R", true, 0, "")
+
+	pdf.SetTextColor(180, 83, 9)
+	pdf.CellFormat(colSection, 7, "Balance to collect (period sales)", "1", 0, "L", true, 0, "")
+	pdf.CellFormat(colCount, 7, fmt.Sprintf("%d", report.BalanceToCollect.Count), "1", 0, "R", true, 0, "")
+	pdf.CellFormat(colAmount, 7, fmt.Sprintf("%.2f", report.BalanceToCollect.TotalAmount), "1", 1, "R", true, 0, "")
+	pdf.SetTextColor(40, 40, 40)
 
 	pdf.CellFormat(colSection, 7, "GST collected (sales)", "1", 0, "L", true, 0, "")
 	pdf.CellFormat(colCount, 7, "-", "1", 0, "R", true, 0, "")

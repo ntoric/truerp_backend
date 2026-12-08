@@ -549,21 +549,29 @@ func PreviewMarketingAudience(c *gin.Context) {
 		return
 	}
 	cc := marketingCountryCode(userID)
+	optedOut := marketingOptOutSet(userID)
 	reach := map[string]int{}
+	unsubscribed := map[string]int{}
 	for _, ch := range marketingChannelOrder {
 		seen := map[string]bool{}
 		for i := range parties {
-			if r, _ := marketingRecipient(ch, &parties[i], cc); r != "" && !seen[r] {
-				seen[r] = true
-				reach[ch]++
+			r, _ := marketingRecipient(ch, &parties[i], cc)
+			if r == "" || seen[r] {
+				continue
 			}
+			seen[r] = true
+			if ch == mktChannelWhatsApp && optedOut[r] {
+				unsubscribed[ch]++
+				continue
+			}
+			reach[ch]++
 		}
 	}
 	sample := make([]gin.H, 0, 5)
 	for i := 0; i < len(parties) && i < 5; i++ {
 		sample = append(sample, gin.H{"id": parties[i].ID, "name": parties[i].Name})
 	}
-	c.JSON(http.StatusOK, gin.H{"total": len(parties), "reachable": reach, "sample": sample})
+	c.JSON(http.StatusOK, gin.H{"total": len(parties), "reachable": reach, "unsubscribed": unsubscribed, "sample": sample})
 }
 
 // ---------------------------------------------------------------------------
@@ -778,6 +786,8 @@ func runMarketingCampaign(campaignID uuid.UUID) {
 		seen[ch] = map[string]bool{}
 	}
 	channelErrs := map[string]string{}
+	// Numbers that replied STOP are never sent WhatsApp marketing.
+	optedOut := marketingOptOutSet(camp.UserID)
 
 	for i := range parties {
 		p := &parties[i]
@@ -792,6 +802,9 @@ func runMarketingCampaign(campaignID uuid.UUID) {
 			switch {
 			case to == "":
 				d.Status, d.Error = "skipped", why
+				skipped++
+			case ch == mktChannelWhatsApp && optedOut[to]:
+				d.Status, d.Error = "skipped", optOutReason
 				skipped++
 			case seen[ch][to]:
 				d.Status, d.Error = "skipped", "duplicate address (already sent in this campaign)"

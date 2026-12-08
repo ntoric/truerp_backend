@@ -111,3 +111,25 @@ type MarketingCampaignDelivery struct {
 	MessageID string    `json:"message_id"`
 	CreatedAt time.Time `json:"created_at"`
 }
+
+// MarketingOptOut is a number (or address) that asked not to receive the
+// store's marketing on a channel, e.g. a customer who replied STOP to a
+// WhatsApp campaign. Campaign runs skip it on that channel; transactional
+// messages (invoices, statements) are not affected. Replying START, or a
+// staff member removing the row, subscribes the number again.
+type MarketingOptOut struct {
+	ID     uuid.UUID `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
+	UserID uuid.UUID `json:"user_id" gorm:"type:uuid;not null;uniqueIndex:idx_mkt_optout_recipient"`
+	// Channel: whatsapp.
+	Channel string `json:"channel" gorm:"not null;uniqueIndex:idx_mkt_optout_recipient"`
+	// Recipient is the WhatsApp number with country code, digits only.
+	Recipient string     `json:"recipient" gorm:"not null;uniqueIndex:idx_mkt_optout_recipient"`
+	PartyID   *uuid.UUID `json:"party_id,omitempty" gorm:"type:uuid"`
+	PartyName string     `json:"party_name"`
+	// Source: whatsapp_reply (inbound webhook), customer_agent (bot / portal),
+	// manual (staff).
+	Source string `json:"source"`
+	// Keyword is the reply text that opted the number out (e.g. "STOP").
+	Keyword   string    `json:"keyword"`
+	CreatedAt time.Time `json:"created_at"`
+}

@@ -1079,6 +1079,11 @@ func SetupRoutes(r *gin.Engine) {
 		marketing.POST("/campaigns/:id/cancel-schedule", controllers.CancelMarketingSchedule)
 		marketing.POST("/campaigns/:id/duplicate", controllers.DuplicateMarketingCampaign)
 		marketing.GET("/campaigns/:id/deliveries", controllers.GetMarketingDeliveries)
+		// WhatsApp opt-outs ("Reply STOP to unsubscribe")
+		marketing.GET("/whatsapp-inbound", controllers.GetWhatsAppInboundSettings)
+		marketing.GET("/opt-outs", controllers.ListMarketingOptOuts)
+		marketing.POST("/opt-outs", controllers.AddMarketingOptOut)
+		marketing.DELETE("/opt-outs/:id", controllers.DeleteMarketingOptOut)
 	}
 
 	// WhatsApp Marketing routes
@@ -1127,6 +1132,12 @@ func SetupRoutes(r *gin.Engine) {
 		developerSettings.POST("/db-backup/test-destination", controllers.TestDBBackupDestinationHandler)
 		developerSettings.GET("/db-backup/records/:id/download", controllers.DownloadDBBackupRecordHandler)
 		developerSettings.DELETE("/db-backup/records/:id", controllers.DeleteDBBackupRecordHandler)
+
+		// Inbound webhook monitor: logged requests, detail, stats, purge
+		developerSettings.GET("/webhooks/logs", controllers.ListWebhookLogs)
+		developerSettings.DELETE("/webhooks/logs", controllers.DeleteWebhookLogs)
+		developerSettings.GET("/webhooks/logs/:id", controllers.GetWebhookLog)
+		developerSettings.GET("/webhooks/stats", controllers.GetWebhookStats)
 	}
 
 	// Page / menu feature flags (read: any auth user; write: super admin)
@@ -1370,6 +1381,11 @@ func SetupRoutes(r *gin.Engine) {
 	r.GET("/api/v1/public/invoice-pdf/:token", controllers.PublicInvoicePDF)
 	// Signed, expiring public party statement PDF link (WhatsApp document attachment)
 	r.GET("/api/v1/public/party-statement-pdf/:token", middleware.RateLimitByIP(60, time.Minute), controllers.PublicPartyStatementPDF)
+	// Inbound WhatsApp webhook per store (Meta / Fast2SMS / Twilio): STOP and
+	// START replies opt a number out of / back into marketing campaigns.
+	// Every request is recorded for the Developer Settings webhook monitor.
+	r.GET("/api/v1/public/whatsapp-webhook/:token", middleware.RateLimitByIP(60, time.Minute), controllers.WebhookLogger("whatsapp"), controllers.WhatsAppWebhookVerify)
+	r.POST("/api/v1/public/whatsapp-webhook/:token", middleware.RateLimitByIP(1200, time.Minute), controllers.WebhookLogger("whatsapp"), controllers.WhatsAppWebhookReceive)
 
 	// Customer portal — public & customer session
 	portalPublic := r.Group("/api/v1/portal")
@@ -1391,6 +1407,8 @@ func SetupRoutes(r *gin.Engine) {
 		portal.GET("/statements/:id/pdf", controllers.PortalStatementPDF)
 		portal.GET("/tickets", controllers.PortalListTickets)
 		portal.POST("/tickets", controllers.PortalCreateTicket)
+		portal.GET("/marketing-preference", controllers.PortalGetMarketingPreference)
+		portal.PUT("/marketing-preference", controllers.PortalSetMarketingPreference)
 	}
 
 	// Migration routes (myBillBook and other source imports) — super admin only

@@ -65,7 +65,7 @@ func TestCustomerTools(t *testing.T) {
 		Tools []struct{ Name string } `json:"tools"`
 	}
 	_ = json.Unmarshal(decode(t, w).Result, &list)
-	if len(list.Tools) != 10 {
+	if len(list.Tools) != 11 {
 		t.Fatalf("customer toolset: %d tools", len(list.Tools))
 	}
 
@@ -76,6 +76,26 @@ func TestCustomerTools(t *testing.T) {
 	}
 	if res := f.call(t, agent, sid, "my_invoices", `{"customer_identity":"phone:+919876543210"}`); res.IsError {
 		t.Fatalf("my_invoices: %s", text(res))
+	}
+
+	// STOP via the bot unsubscribes the customer's number from WhatsApp
+	// marketing; START subscribes it again.
+	res = f.call(t, agent, sid, "set_my_promotions", `{"customer_identity":"phone:+919876543210","receive":false}`)
+	if res.IsError || !strings.Contains(text(res), `"whatsapp_promotions": false`) {
+		t.Fatalf("set_my_promotions(false): %s", text(res))
+	}
+	var n int64
+	utils.DB.Model(&models.MarketingOptOut{}).Where("recipient = ?", "919876543210").Count(&n)
+	if n != 1 {
+		t.Fatalf("opt-out rows after STOP = %d, want 1", n)
+	}
+	res = f.call(t, agent, sid, "set_my_promotions", `{"customer_identity":"phone:+919876543210","receive":true}`)
+	if res.IsError {
+		t.Fatalf("set_my_promotions(true): %s", text(res))
+	}
+	utils.DB.Model(&models.MarketingOptOut{}).Where("recipient = ?", "919876543210").Count(&n)
+	if n != 0 {
+		t.Fatalf("opt-out rows after START = %d, want 0", n)
 	}
 
 	// Unknown people and missing identities are refused, never guessed.

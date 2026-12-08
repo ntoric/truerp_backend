@@ -61,6 +61,8 @@ func main() {
 	controllers.StartDailyReportEmailScheduler()
 	controllers.StartPartyBalanceReportEmailScheduler()
 	controllers.StartTelegramLinkPoller()
+	// Daily cleanup of inbound webhook logs past their retention period.
+	controllers.StartWebhookLogPruner()
 	// Scheduled party balance statements (WhatsApp)
 	controllers.StartPartyStatementScheduler()
 

@@ -194,6 +194,17 @@ func init() {
 	nativeTools["my_statements"] = customerTool(customerGet("/api/v1/portal/statements", ""))
 	nativeTools["my_statement_pdf"] = customerTool(customerPDF("/api/v1/portal/statements/:id/pdf", "statement_id", "statement.pdf"))
 	nativeTools["my_support_tickets"] = customerTool(customerGet("/api/v1/portal/tickets", ""))
+	nativeTools["set_my_promotions"] = customerTool(func(ctx context.Context, s *Server, api *apiClient, args map[string]any) *toolResult {
+		receive, ok := args["receive"].(bool)
+		if !ok {
+			return &toolResult{Content: []content{{Type: "text", Text: "receive (true or false) is required"}}, IsError: true}
+		}
+		data, err := api.request(ctx, http.MethodPut, "/api/v1/portal/marketing-preference", requestOpts{body: map[string]any{"whatsapp_promotions": receive}})
+		if err != nil {
+			return errorResult(err)
+		}
+		return s.asResult(data)
+	})
 	nativeTools["create_my_support_ticket"] = customerTool(func(ctx context.Context, s *Server, api *apiClient, args map[string]any) *toolResult {
 		data, err := api.post(ctx, "/api/v1/portal/tickets", map[string]any{"subject": args["subject"], "description": args["description"]})
 		if err != nil {

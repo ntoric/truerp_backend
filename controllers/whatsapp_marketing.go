@@ -270,7 +270,14 @@ func SendWhatsAppCampaign(c *gin.Context) {
 	sentCount := 0
 	failedCount := 0
 
+	optedOut := marketingOptOutSet(userID)
+	cc := marketingCountryCode(userID)
 	for _, recipient := range recipients {
+		if optedOut[normalizeWhatsAppNumber(recipient.PhoneNumber, cc)] {
+			recipient.Status = "skipped"
+			utils.DB.Save(&recipient)
+			continue
+		}
 		// Simulate WhatsApp sending
 		recipient.Status = "sent"
 		recipient.SentAt = &now

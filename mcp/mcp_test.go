@@ -210,8 +210,8 @@ func TestCatalogSelection(t *testing.T) {
 			t.Errorf("readonly filter kept %s", tl.Name)
 		}
 	}
-	if n := len(cat.Select(mcp.Filter{Toolsets: []string{"customer"}})); n != 10 {
-		t.Errorf("customer toolset: %d tools, want 10", n)
+	if n := len(cat.Select(mcp.Filter{Toolsets: []string{"customer"}})); n != 11 {
+		t.Errorf("customer toolset: %d tools, want 11", n)
 	}
 	// Every native/custom tool must have a Go implementation.
 	for _, tl := range cat.Tools {

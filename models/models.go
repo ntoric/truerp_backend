@@ -538,6 +538,10 @@ type DailyReport struct {
 	AccountsPayable DailyReportMetric `json:"accounts_payable"`
 	// AccountsPayableTotal is overall outstanding AP across all open purchase bills.
 	AccountsPayableTotal float64 `json:"accounts_payable_total"`
+	// BalanceToCollect is the unpaid balance (total − amount paid) still
+	// outstanding on sales invoices dated in this period; Count is the number
+	// of those invoices with a balance due.
+	BalanceToCollect DailyReportMetric `json:"balance_to_collect"`
 	GSTCollected         float64 `json:"gst_collected"`
 	NetCashFlow          float64 `json:"net_cash_flow"`
 	// DailyProfit = net sales − operating expenses (accrual, not cash flow).
@@ -3419,6 +3423,11 @@ type WhatsAppInvoiceSettings struct {
 
 	EncryptedAPIKey string `json:"-" gorm:"column:api_key"`
 
+	// InboundToken is the secret in this store's inbound WhatsApp webhook URL
+	// (/api/v1/public/whatsapp-webhook/<token>) and its Meta verify token.
+	// Replies such as STOP arrive there. Generated on first use.
+	InboundToken string `json:"-" gorm:"index"`
+
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`
 	DeletedAt gorm.DeletedAt `json:"deleted_at,omitempty" gorm:"index"`
@@ -3487,6 +3496,39 @@ type TelegramMessageLog struct {
 	Status    string     `json:"status"`  // sent, failed, skipped
 	Error     string     `json:"error" gorm:"type:text"`
 	CreatedAt time.Time  `json:"created_at" gorm:"index"`
+}
+
+// WebhookLog records one inbound webhook request (WhatsApp replies today) for
+// the Developer Settings webhook monitor. Headers and body carry customer
+// phone numbers and message text, so they are stored encrypted; secrets in
+// the URL (the store's inbound token) are masked before saving.
+type WebhookLog struct {
+	ID uuid.UUID `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
+	// UserID is the store scope the webhook resolved to; nil when the token
+	// in the URL matched no store.
+	UserID      *uuid.UUID `json:"user_id,omitempty" gorm:"type:uuid;index"`
+	Source      string     `json:"source" gorm:"index"` // whatsapp
+	Provider    string     `json:"provider"`            // whatsapp_cloud, fast2sms, twilio
+	Method      string     `json:"method"`
+	Path        string     `json:"path"`  // token masked
+	Query       string     `json:"query"` // secrets masked
+	ContentType string     `json:"content_type"`
+	RemoteIP    string     `json:"remote_ip"`
+	UserAgent   string     `json:"user_agent"`
+	Headers     pii.String `json:"headers,omitempty" gorm:"type:text"` // JSON object, credentials redacted
+	Body        pii.String `json:"body,omitempty" gorm:"type:text"`    // first 64 KiB
+	BodySize    int        `json:"body_size"`
+	// BodyTruncated is set when Body holds only the start of the request.
+	BodyTruncated bool   `json:"body_truncated"`
+	StatusCode    int    `json:"status_code" gorm:"index"`
+	Response      string `json:"response" gorm:"type:text"` // first 2 KiB
+	DurationMs    int64  `json:"duration_ms"`
+	// Outcome is what the handler did: verified, opt_out, opt_in, ignored,
+	// unknown_token, rejected, error…; Summary says it in a sentence.
+	Outcome   string    `json:"outcome" gorm:"index"`
+	Summary   string    `json:"summary"`
+	Error     string    `json:"error" gorm:"type:text"`
+	CreatedAt time.Time `json:"created_at" gorm:"index"`
 }
 
 // PartyStatementSettings configures sending a party's balance summary with

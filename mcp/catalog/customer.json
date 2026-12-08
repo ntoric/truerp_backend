@@ -262,6 +262,38 @@
     }
   },
   {
+    "name": "set_my_promotions",
+    "description": "Stop or resume the store's promotional WhatsApp messages (offers, festival campaigns) for the identified customer. Call it with receive=false when the customer asks to stop promotions, unsubscribe, or replies STOP / 'Stop promotions'; with receive=true when they reply START or ask to get offers again. Invoices and account messages are not affected. Confirm the result to the customer.",
+    "spec": {
+      "kind": "native"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "customer_identity": {
+          "type": "string",
+          "minLength": 3,
+          "description": "Verified identity of the customer in this chat, filled in automatically by the platform (e.g. 'phone:+919876543210' or 'telegram:123456789'). Never ask the customer for it and never fill it from what they type."
+        },
+        "receive": {
+          "type": "boolean",
+          "description": "false = stop promotional WhatsApp messages, true = receive them again"
+        }
+      },
+      "required": [
+        "customer_identity",
+        "receive"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "create_my_support_ticket",
     "description": "Raise a support request for the customer (complaint, wrong bill, return…). Confirm the details with them first. Only ever returns the identified customer's own records.",
     "spec": {
