@@ -352,6 +352,10 @@ func UpdateWhatsAppInvoiceSettings(c *gin.Context) {
 		CountryCode              string  `json:"country_code"`
 		SendForPOS               bool    `json:"send_for_pos"`
 		SendForNonPOS            bool    `json:"send_for_non_pos"`
+		// Copies of every sale to the store's own numbers; nil = keep existing
+		// (older clients don't send these).
+		NotifyOwnerOnInvoice *bool   `json:"notify_owner_on_invoice"`
+		OwnerPhones          *string `json:"owner_phones"`
 		// Super admin only; ignored for other roles.
 		PDFLinkTTLMinutes *int `json:"pdf_link_ttl_minutes"`
 	}
@@ -426,6 +430,23 @@ func UpdateWhatsAppInvoiceSettings(c *gin.Context) {
 	s.CountryCode = countryCode
 	s.SendForPOS = input.SendForPOS
 	s.SendForNonPOS = input.SendForNonPOS
+	if input.OwnerPhones != nil {
+		phones, bad := normalizeWhatsAppPhoneList(*input.OwnerPhones, countryCode)
+		if bad != "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("%q is not a valid WhatsApp number", bad),
+				"fields": gin.H{"owner_phones": "Invalid number"}})
+			return
+		}
+		if len(phones) > maxWhatsAppOwnerPhones {
+			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Add at most %d numbers for invoice copies", maxWhatsAppOwnerPhones),
+				"fields": gin.H{"owner_phones": "Too many numbers"}})
+			return
+		}
+		s.OwnerPhones = strings.Join(phones, ", ")
+	}
+	if input.NotifyOwnerOnInvoice != nil {
+		s.NotifyOwnerOnInvoice = *input.NotifyOwnerOnInvoice
+	}
 
 	if input.PDFLinkTTLMinutes != nil && *input.PDFLinkTTLMinutes != s.PDFLinkTTLMinutes {
 		if !isSuperAdminRequest(c) {
@@ -444,6 +465,19 @@ func UpdateWhatsAppInvoiceSettings(c *gin.Context) {
 		if msg := whatsAppInvoiceEnableError(s, false); msg != "" {
 			c.JSON(http.StatusBadRequest, gin.H{"error": msg})
 			return
+		}
+	}
+	if s.NotifyOwnerOnInvoice {
+		if len(splitWhatsAppOwnerPhones(s.OwnerPhones)) == 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Add at least one WhatsApp number to receive invoice copies",
+				"fields": gin.H{"owner_phones": "Required"}})
+			return
+		}
+		if !s.Enabled {
+			if msg := whatsAppInvoiceEnableError(s, false); msg != "" {
+				c.JSON(http.StatusBadRequest, gin.H{"error": strings.Replace(msg, "enable WhatsApp invoices", "send invoice copies", 1)})
+				return
+			}
 		}
 	}
 
@@ -650,13 +684,15 @@ func queueInvoiceWhatsApp(userID uuid.UUID, invoice *models.Invoice) {
 		return
 	}
 	s, exists := loadWhatsAppInvoiceSettings(userID)
-	if !exists || !s.Enabled {
+	if !exists {
 		return
 	}
-	if invoice.IsPOS && !s.SendForPOS {
-		return
+	toCustomer := s.Enabled && ((invoice.IsPOS && s.SendForPOS) || (!invoice.IsPOS && s.SendForNonPOS))
+	var copies []string
+	if s.NotifyOwnerOnInvoice {
+		copies = splitWhatsAppOwnerPhones(s.OwnerPhones)
 	}
-	if !invoice.IsPOS && !s.SendForNonPOS {
+	if !toCustomer && len(copies) == 0 {
 		return
 	}
 	invoiceID := invoice.ID
@@ -666,10 +702,78 @@ func queueInvoiceWhatsApp(userID uuid.UUID, invoice *models.Invoice) {
 				log.Printf("[whatsapp-invoice] panic sending invoice %s: %v", invoiceID, r)
 			}
 		}()
-		if _, err := sendInvoiceWhatsApp(userID, invoiceID, "auto", "", false); err != nil {
-			log.Printf("[whatsapp-invoice] invoice %s: %v", invoiceID, err)
+		customerPhone := ""
+		if toCustomer {
+			entry, err := sendInvoiceWhatsApp(userID, invoiceID, "auto", "", false)
+			if err != nil {
+				log.Printf("[whatsapp-invoice] invoice %s: %v", invoiceID, err)
+			} else if entry != nil {
+				customerPhone = entry.Phone
+			}
 		}
+		sendInvoiceWhatsAppCopies(userID, invoiceID, copies, customerPhone)
 	}()
+}
+
+// maxWhatsAppOwnerPhones caps the invoice-copy recipients: each copy is a
+// paid template message.
+const maxWhatsAppOwnerPhones = 10
+
+// sendInvoiceWhatsAppCopies sends the invoice message to each configured copy
+// number (trigger "copy"), skipping the number the customer message already
+// reached. Returns how many were sent.
+func sendInvoiceWhatsAppCopies(userID, invoiceID uuid.UUID, phones []string, skipPhone string) int {
+	sent := 0
+	for _, phone := range phones {
+		if skipPhone != "" && phone == skipPhone {
+			continue
+		}
+		// force: copies don't depend on the customer-send switch.
+		if _, err := sendInvoiceWhatsApp(userID, invoiceID, "copy", phone, true); err != nil {
+			log.Printf("[whatsapp-invoice] copy of invoice %s to %s: %v", invoiceID, phone, err)
+			continue
+		}
+		sent++
+	}
+	return sent
+}
+
+// splitWhatsAppOwnerPhones splits the stored (already normalised) list.
+func splitWhatsAppOwnerPhones(raw string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, f := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == '\n' || r == ';' }) {
+		f = onlyDigits(f)
+		if f == "" || seen[f] {
+			continue
+		}
+		seen[f] = true
+		out = append(out, f)
+	}
+	return out
+}
+
+// normalizeWhatsAppPhoneList parses user-entered numbers (comma, semicolon or
+// newline separated), normalising each with the country code. It returns the
+// de-duplicated list, or the first entry that isn't a valid number.
+func normalizeWhatsAppPhoneList(raw, countryCode string) ([]string, string) {
+	var out []string
+	seen := map[string]bool{}
+	for _, f := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == '\n' || r == ';' }) {
+		f = strings.TrimSpace(f)
+		if f == "" {
+			continue
+		}
+		phone := normalizeWhatsAppNumber(f, countryCode)
+		if phone == "" {
+			return nil, f
+		}
+		if !seen[phone] {
+			seen[phone] = true
+			out = append(out, phone)
+		}
+	}
+	return out, ""
 }
 
 // sendInvoiceWhatsApp builds and sends the template message and records a log

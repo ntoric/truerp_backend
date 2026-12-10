@@ -160,6 +160,7 @@ func allApplicationModels() []interface{} {
 		&models.AIProviderConfig{},
 		&models.PageFeatureSettings{},
 		&models.SaleDiscountSettings{},
+		&models.Promotion{},
 		&models.AuditLog{},
 		&models.Role{},
 		&models.Permission{},

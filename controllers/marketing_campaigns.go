@@ -1363,6 +1363,7 @@ func TestMarketingMessage(c *gin.Context) {
 	sample := models.Party{Name: "Test Customer", LoyaltyPoints: 120, LoyaltyCash: 50}
 	values := marketingValues(&camp, &sample, &sender.business)
 	if _, err := sender.send(channel, to, values); err != nil {
+		log.Printf("[marketing] test %s to %s failed (user %s): %v", channel, to, userID, err)
 		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
 		return
 	}

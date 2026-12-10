@@ -1120,6 +1120,7 @@ func SetupRoutes(r *gin.Engine) {
 		developerSettings.POST("/integrations/ai/models", controllers.ListAIModels)
 		developerSettings.GET("/integrations/whatsapp-gateway", controllers.GetWhatsAppGatewayIntegration)
 		developerSettings.PUT("/integrations/whatsapp-gateway", controllers.UpdateWhatsAppGatewayIntegration)
+		developerSettings.GET("/integrations/whatsapp-gateway/fast2sms-wallet", controllers.GetFast2SMSWalletBalance)
 
 		// Nightly database maintenance (dead-tuple / bloat cleanup, IST schedule)
 		developerSettings.GET("/db-maintenance", controllers.GetDBMaintenanceSettingsHandler)
@@ -1163,6 +1164,16 @@ func SetupRoutes(r *gin.Engine) {
 	discounts.Use(middleware.AuthRequired())
 	{
 		discounts.GET("/transactions", controllers.GetDiscountTransactions)
+	}
+
+	// Scheduled promotional discounts offered while billing (invoice form + POS).
+	promotions := r.Group("/api/v1/promotions")
+	promotions.Use(middleware.AuthRequired())
+	{
+		promotions.GET("", controllers.ListPromotions)
+		promotions.POST("", controllers.CreatePromotion)
+		promotions.PUT("/:id", controllers.UpdatePromotion)
+		promotions.DELETE("/:id", controllers.DeletePromotion)
 	}
 
 	// In-app support requests (users → platform super admin)

@@ -3417,6 +3417,13 @@ type WhatsAppInvoiceSettings struct {
 	CountryCode   string `json:"country_code" gorm:"default:'91'"`
 	SendForPOS    bool   `json:"send_for_pos" gorm:"default:true"`
 	SendForNonPOS bool   `json:"send_for_non_pos" gorm:"default:true"`
+	// NotifyOwnerOnInvoice sends a copy of every sale's invoice message (POS
+	// and sales invoices) to OwnerPhones, independent of Enabled (the
+	// customer send). Uses the same approved template.
+	NotifyOwnerOnInvoice bool `json:"notify_owner_on_invoice" gorm:"default:false"`
+	// OwnerPhones are the WhatsApp numbers that receive invoice copies,
+	// comma separated, stored normalised (country code + number).
+	OwnerPhones string `json:"owner_phones" gorm:"type:text"`
 	// PDFLinkTTLMinutes is how long the signed invoice PDF link stays valid.
 	// Editable by super admins only. 0 = default (60).
 	PDFLinkTTLMinutes int `json:"pdf_link_ttl_minutes" gorm:"default:60"`
@@ -3441,7 +3448,7 @@ type WhatsAppInvoiceLog struct {
 	InvoiceNumber string    `json:"invoice_number"`
 	PartyName     string    `json:"party_name"`
 	Phone         string    `json:"phone"`
-	Trigger       string    `json:"trigger"` // auto, manual, test
+	Trigger       string    `json:"trigger"` // auto, manual, test, copy (owner copy of a sale)
 	Status        string    `json:"status"`  // sent, failed, skipped
 	RequestID     string    `json:"request_id"`
 	Error         string    `json:"error" gorm:"type:text"`

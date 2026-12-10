@@ -345,3 +345,21 @@ func TestWhatsAppInvoiceEnableErrorNoLoyaltyTwilio(t *testing.T) {
 		t.Fatalf("expected valid settings, got %q", msg)
 	}
 }
+
+func TestNormalizeWhatsAppPhoneList(t *testing.T) {
+	got, bad := normalizeWhatsAppPhoneList("98765 43210, +91 98765-43210;\n919812345678\n\n", "91")
+	if bad != "" {
+		t.Fatalf("unexpected bad entry %q", bad)
+	}
+	want := []string{"919876543210", "919812345678"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if _, bad := normalizeWhatsAppPhoneList("9876543210, 12345", "91"); bad != "12345" {
+		t.Fatalf("expected 12345 to be rejected, got %q", bad)
+	}
+	// Stored values round-trip through the splitter unchanged.
+	if s := splitWhatsAppOwnerPhones(strings.Join(want, ", ")); strings.Join(s, ",") != strings.Join(want, ",") {
+		t.Fatalf("split got %v", s)
+	}
+}

@@ -378,6 +378,8 @@ GET /marketing/*: marketing.read marketing.send
 GET /sale-discount-settings: open
 PUT /sale-discount-settings: discounts.manage
 GET /discounts/*: discounts.read discounts.manage
+GET /promotions: discounts.read discounts.manage $sell
+* /promotions/*: discounts.manage
 
 * /printer/*: invoices.print pos.use estimates.read payments.read purchases.read products.read reports.read settings.print
 
