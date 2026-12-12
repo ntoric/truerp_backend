@@ -61,6 +61,10 @@ services:
       SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-change-me-in-production}
       SUPER_ADMIN_NAME: ${SUPER_ADMIN_NAME:-Super Admin}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      # Optional shared cache. Start it with `docker compose --profile redis up -d`
+      # and set REDIS_URL=redis://:<REDIS_PASSWORD>@redis:6379/0; leave empty to
+      # run without it.
+      REDIS_URL: ${REDIS_URL:-}
     volumes:
       - ./truerp-uploads:/app/uploads
       # Persistent data dir: audit crash-spool (and SQLite when enabled) must
@@ -73,6 +77,33 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
+    networks:
+      - generic-network
+
+  # Optional: only started with `--profile redis`. Holds catalog version
+  # tokens only, so it needs no persistence; losing it just makes clients
+  # download their product list once more.
+  redis:
+    image: redis:7-alpine
+    container_name: truerp-redis
+    profiles: ["redis"]
+    environment:
+      # Set REDIS_PASSWORD (and put it in REDIS_URL) for anything beyond local
+      # dev. It is passed on stdin, so it never shows in the process list.
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -c
+      - >-
+        { [ -n "$$REDIS_PASSWORD" ] && printf 'requirepass "%s"\n' "$$REDIS_PASSWORD"; true; } |
+        exec redis-server - --save "" --appendonly no --maxmemory 64mb --maxmemory-policy allkeys-lru
+    # No published port: only containers on the network can reach it.
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
     networks:
       - generic-network
 

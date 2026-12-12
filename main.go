@@ -8,6 +8,7 @@ import (
 	"strings"
 	"syscall"
 	"truerp/controllers"
+	"truerp/middleware"
 	"truerp/routes"
 	"truerp/services"
 	"truerp/services/audit"
@@ -31,6 +32,11 @@ func main() {
 	// creates this/next month's audit shard tables, and launches the queue
 	// workers that persist log batches off the request path.
 	audit.Start(utils.DB)
+
+	// Optional shared cache (REDIS_URL). Catalog writes invalidate cached
+	// product-list versions; without Redis both are no-ops.
+	utils.InitRedis()
+	utils.RegisterCatalogVersionHooks(utils.DB)
 
 	// Flush pending audit entries on termination.
 	sigCh := make(chan os.Signal, 1)
@@ -101,6 +107,7 @@ func main() {
 		"X-Chat-Identity", "Mcp-Session-Id", "Mcp-Protocol-Version", "Last-Event-ID", "Cache-Control"}
 	config.ExposeHeaders = []string{"X-Active-Store-ID", "Content-Disposition", "Mcp-Session-Id", "Mcp-Protocol-Version", "WWW-Authenticate"}
 	r.Use(cors.New(config))
+	r.Use(middleware.Gzip())
 
 	storageConfig := services.GetStorageConfig()
 	if storageConfig.Type == services.StorageTypeLocal {

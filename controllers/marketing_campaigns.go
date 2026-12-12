@@ -52,6 +52,9 @@ const (
 
 	mktMaxWAVariables = 20
 
+	// Audience type that targets audience groups (batches).
+	mktAudienceGroups = "groups"
+
 	// Page key in Developer Settings → Pages & Menus.
 	marketingPageKey = "/marketing"
 )
@@ -73,6 +76,7 @@ var marketingCampaignTypes = map[string]bool{
 var marketingAudienceTypes = map[string]bool{
 	"all_customers": true, "all_vendors": true, "all_parties": true,
 	"category": true, "loyalty_members": true, "specific": true,
+	mktAudienceGroups: true,
 }
 
 // Senders are package variables so tests can stub the email and SMS
@@ -289,11 +293,15 @@ type marketingCampaignInput struct {
 	AudienceType     string      `json:"audience_type"`
 	AudienceCategory string      `json:"audience_category"`
 	AudiencePartyIDs []uuid.UUID `json:"audience_party_ids"`
-	ScheduledAt      *time.Time  `json:"scheduled_at"`
-	OccasionKey      string      `json:"occasion_key"`
-	OccasionDate     string      `json:"occasion_date"`
-	Recurrence       string      `json:"recurrence"`
-	RecurrenceUntil  string      `json:"recurrence_until"`
+	AudienceGroupIDs []uuid.UUID `json:"audience_group_ids"`
+	// RotateGroups: a repeating campaign sends each run to the next group.
+	RotateGroups      bool       `json:"rotate_groups"`
+	SkipAlwaysInclude bool       `json:"skip_always_include"`
+	ScheduledAt       *time.Time `json:"scheduled_at"`
+	OccasionKey       string     `json:"occasion_key"`
+	OccasionDate      string     `json:"occasion_date"`
+	Recurrence        string     `json:"recurrence"`
+	RecurrenceUntil   string     `json:"recurrence_until"`
 }
 
 // apply validates the input's structure and copies it onto camp.
@@ -338,6 +346,14 @@ func (in marketingCampaignInput) apply(camp *models.MarketingCampaign) error {
 	}
 	if audience == "specific" && len(in.AudiencePartyIDs) == 0 {
 		return errors.New("Pick at least one party for the audience")
+	}
+	groupsJSON := []byte("[]")
+	if audience == mktAudienceGroups {
+		ids, err := validMarketingGroupIDs(camp.UserID, in.AudienceGroupIDs)
+		if err != nil {
+			return err
+		}
+		groupsJSON, _ = json.Marshal(ids)
 	}
 
 	if v := strings.TrimSpace(in.ValidUntil); v != "" {
@@ -385,11 +401,25 @@ func (in marketingCampaignInput) apply(camp *models.MarketingCampaign) error {
 	camp.AudienceType = audience
 	camp.AudienceCategory = strings.TrimSpace(in.AudienceCategory)
 	camp.AudiencePartyIDs = string(idsJSON)
+	if camp.AudienceGroupIDs != string(groupsJSON) {
+		// A different set of groups starts the rotation from the first one.
+		camp.RotationIndex = 0
+	}
+	camp.AudienceGroupIDs = string(groupsJSON)
+	camp.RotateGroups = in.RotateGroups && audience == mktAudienceGroups
+	camp.SkipAlwaysInclude = in.SkipAlwaysInclude
 	camp.OccasionKey = strings.TrimSpace(in.OccasionKey)
 	camp.OccasionDate = strings.TrimSpace(in.OccasionDate)
 	camp.Recurrence = strings.TrimSpace(in.Recurrence)
 	camp.RecurrenceUntil = strings.TrimSpace(in.RecurrenceUntil)
-	return validateMarketingRecurrence(camp)
+	if err := validateMarketingRecurrence(camp); err != nil {
+		return err
+	}
+	if camp.Recurrence == mktRecurNone {
+		// Rotation only means something across the runs of a series.
+		camp.RotateGroups = false
+	}
+	return nil
 }
 
 func campaignChannels(camp *models.MarketingCampaign) []string {
@@ -456,10 +486,49 @@ func marketingReadyErrors(camp *models.MarketingCampaign) []string {
 // Audience
 // ---------------------------------------------------------------------------
 
+// marketingAudience is everyone the campaign is sent to: its audience (by
+// name), then the store's "always include" parties not already in it, unless
+// the campaign skips them. Each party appears once.
 func marketingAudience(camp *models.MarketingCampaign) ([]models.Party, error) {
-	q := utils.DB.Model(&models.Party{}).
-		Where("user_id = ?", camp.UserID).
+	parties, always, err := marketingAudienceParts(camp)
+	if err != nil {
+		return nil, err
+	}
+	return append(parties, always...), nil
+}
+
+// marketingAudienceParts returns the campaign's audience and, separately, the
+// "always include" parties it adds (those not already in the audience).
+func marketingAudienceParts(camp *models.MarketingCampaign) ([]models.Party, []models.Party, error) {
+	parties, err := marketingBaseAudience(camp)
+	if err != nil || camp.SkipAlwaysInclude {
+		return parties, nil, err
+	}
+	extra, err := marketingAlwaysIncludeParties(camp.UserID)
+	if err != nil {
+		return nil, nil, err
+	}
+	seen := make(map[uuid.UUID]bool, len(parties))
+	for i := range parties {
+		seen[parties[i].ID] = true
+	}
+	always := make([]models.Party, 0, len(extra))
+	for _, p := range extra {
+		if !seen[p.ID] {
+			always = append(always, p)
+		}
+	}
+	return parties, always, nil
+}
+
+func marketingActiveParties(userID uuid.UUID) *gorm.DB {
+	return utils.DB.Model(&models.Party{}).
+		Where("user_id = ?", userID).
 		Where("is_active = ? OR is_active IS NULL", true)
+}
+
+func marketingBaseAudience(camp *models.MarketingCampaign) ([]models.Party, error) {
+	q := marketingActiveParties(camp.UserID)
 	switch camp.AudienceType {
 	case "all_customers":
 		q = q.Where("party_type = ?", "customer")
@@ -478,6 +547,13 @@ func marketingAudience(camp *models.MarketingCampaign) ([]models.Party, error) {
 			return nil, nil
 		}
 		q = q.Where("id IN ?", ids)
+	case mktAudienceGroups:
+		ids := campaignGroupIDs(camp)
+		if len(ids) == 0 {
+			return nil, nil
+		}
+		q = q.Where("id IN (?)", utils.DB.Model(&models.MarketingAudienceMember{}).
+			Select("party_id").Where("user_id = ? AND group_id IN ?", camp.UserID, ids))
 	default:
 		return nil, fmt.Errorf("unknown audience %q", camp.AudienceType)
 	}
@@ -543,11 +619,12 @@ func PreviewMarketingAudience(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	parties, err := marketingAudience(&camp)
+	base, always, err := marketingAudienceParts(&camp)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load audience"})
 		return
 	}
+	parties := append(base, always...)
 	cc := marketingCountryCode(userID)
 	optedOut := marketingOptOutSet(userID)
 	reach := map[string]int{}
@@ -571,7 +648,11 @@ func PreviewMarketingAudience(c *gin.Context) {
 	for i := 0; i < len(parties) && i < 5; i++ {
 		sample = append(sample, gin.H{"id": parties[i].ID, "name": parties[i].Name})
 	}
-	c.JSON(http.StatusOK, gin.H{"total": len(parties), "reachable": reach, "unsubscribed": unsubscribed, "sample": sample})
+	c.JSON(http.StatusOK, gin.H{
+		"total": len(parties), "reachable": reach, "unsubscribed": unsubscribed, "sample": sample,
+		// Parties added by the "always include" list (not in the audience itself).
+		"always_included": len(always),
+	})
 }
 
 // ---------------------------------------------------------------------------
@@ -1229,7 +1310,7 @@ func DuplicateMarketingCampaign(c *gin.Context) {
 	cp.Name = camp.Name + " (copy)"
 	cp.Status = mktStatusDraft
 	cp.ScheduledAt, cp.SentAt = nil, nil
-	cp.SeriesStart, cp.RunCount, cp.ParentID = nil, 0, nil
+	cp.SeriesStart, cp.RunCount, cp.ParentID, cp.RotationIndex = nil, 0, nil, 0
 	cp.LastError = ""
 	cp.TotalRecipients, cp.SentCount, cp.FailedCount, cp.SkippedCount = 0, 0, 0, 0
 	cp.CreatedAt, cp.UpdatedAt = time.Time{}, time.Time{}

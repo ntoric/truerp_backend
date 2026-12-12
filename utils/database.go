@@ -211,6 +211,8 @@ func allApplicationModels() []interface{} {
 		&models.MarketingCampaign{},
 		&models.MarketingCampaignDelivery{},
 		&models.MarketingOptOut{},
+		&models.MarketingAudienceGroup{},
+		&models.MarketingAudienceMember{},
 		&models.SubscriptionPlan{},
 		&models.StoreSubscription{},
 		&models.SubscriptionCycle{},

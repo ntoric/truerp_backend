@@ -52,11 +52,22 @@ type MarketingCampaign struct {
 	ImageURL string `json:"image_url"`
 
 	// Audience: all_customers, all_vendors, all_parties, category,
-	// loyalty_members, specific.
+	// loyalty_members, specific, groups.
 	AudienceType     string `json:"audience_type" gorm:"default:'all_customers'"`
 	AudienceCategory string `json:"audience_category"`
 	// AudiencePartyIDs is a JSON array of party UUIDs (audience_type=specific).
 	AudiencePartyIDs string `json:"audience_party_ids" gorm:"type:text"`
+	// AudienceGroupIDs is a JSON array of MarketingAudienceGroup (batch) IDs
+	// (audience_type=groups).
+	AudienceGroupIDs string `json:"audience_group_ids" gorm:"type:text"`
+	// RotateGroups (repeating campaigns with audience_type=groups): each run
+	// goes to the next group in AudienceGroupIDs instead of all of them.
+	// RotationIndex counts the runs sent so far.
+	RotateGroups  bool `json:"rotate_groups" gorm:"default:false"`
+	RotationIndex int  `json:"rotation_index" gorm:"default:0"`
+	// SkipAlwaysInclude leaves the store's "always include" parties out of
+	// this campaign (they are added to every campaign by default).
+	SkipAlwaysInclude bool `json:"skip_always_include" gorm:"default:false"`
 
 	// Status: draft, scheduled, sending, sent, partial, failed; a recurring
 	// series that has run its last time is completed.

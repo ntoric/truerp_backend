@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 	"truerp/models"
 
 	"github.com/google/uuid"
@@ -188,20 +189,33 @@ func SendEmailWithConfig(cfg EmailConfig, to, subject, body string) error {
 // Port 465 uses implicit TLS (SMTPS); other ports use plain TCP and STARTTLS when available.
 func dialSMTPConn(cfg EmailConfig) (net.Conn, error) {
 	addr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
+	// Bounded dial + whole-session deadline: an unreachable/firewalled SMTP
+	// host must fail fast with a real error instead of outliving the reverse
+	// proxy's 60s timeout (which surfaces in the browser as a CORS failure).
+	dialer := &net.Dialer{Timeout: smtpDialTimeout}
+	var (
+		conn net.Conn
+		err  error
+	)
 	if cfg.Port == 465 {
-		conn, err := tls.Dial("tcp", addr, &tls.Config{ServerName: cfg.Host})
+		conn, err = tls.DialWithDialer(dialer, "tcp", addr, &tls.Config{ServerName: cfg.Host})
 		if err != nil {
-			return nil, fmt.Errorf("failed to connect to SMTP server (TLS): %w", err)
+			return nil, fmt.Errorf("failed to connect to SMTP server %s (TLS): %w", addr, err)
 		}
-		return conn, nil
+	} else {
+		conn, err = dialer.Dial("tcp", addr)
+		if err != nil {
+			return nil, fmt.Errorf("failed to connect to SMTP server %s: %w", addr, err)
+		}
 	}
-
-	conn, err := net.Dial("tcp", addr)
-	if err != nil {
-		return nil, fmt.Errorf("failed to connect to SMTP server: %w", err)
-	}
+	_ = conn.SetDeadline(time.Now().Add(smtpSessionTimeout))
 	return conn, nil
 }
+
+const (
+	smtpDialTimeout    = 15 * time.Second
+	smtpSessionTimeout = 45 * time.Second
+)
 
 func dialSMTPClient(cfg EmailConfig) (*smtp.Client, error) {
 	if cfg.Host == "" {

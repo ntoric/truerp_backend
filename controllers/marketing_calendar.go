@@ -14,6 +14,7 @@ package controllers
 //     yearly-on-the-occasion series ends when the table runs out.
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -36,6 +37,7 @@ const (
 	mktRecurYearly         = "yearly"
 	mktRecurMonthly        = "monthly"
 	mktRecurWeekly         = "weekly"
+	mktRecurDaily          = "daily"
 
 	// A run more than this late (server was offline) is skipped rather than
 	// sent: a festival greeting days after the festival does more harm than good.
@@ -47,7 +49,7 @@ const (
 
 var marketingRecurrences = map[string]bool{
 	mktRecurNone: true, mktRecurYearlyOccasion: true, mktRecurYearly: true,
-	mktRecurMonthly: true, mktRecurWeekly: true,
+	mktRecurMonthly: true, mktRecurWeekly: true, mktRecurDaily: true,
 }
 
 // ---------------------------------------------------------------------------
@@ -329,6 +331,8 @@ func nextMarketingRun(camp *models.MarketingCampaign, prev marketingRun, n int) 
 	switch camp.Recurrence {
 	case mktRecurWeekly:
 		next.At = start.AddDate(0, 0, 7*n)
+	case mktRecurDaily:
+		next.At = start.AddDate(0, 0, n)
 	case mktRecurMonthly:
 		next.At = addMonthsClamped(start, n)
 	case mktRecurYearly:
@@ -377,6 +381,8 @@ func recurrenceLabel(camp *models.MarketingCampaign) string {
 		return "Every month"
 	case mktRecurWeekly:
 		return "Every week"
+	case mktRecurDaily:
+		return "Every day"
 	}
 	return ""
 }
@@ -446,6 +452,13 @@ func spawnMarketingRun(series *models.MarketingCampaign, at time.Time, occasionD
 		label = localYMD(at).Format(ymdLayout)
 	}
 	run.Name = series.Name + " · " + formatMarketingDate(label)
+	// Rotating batches: this run goes to the next group only.
+	if group, ok := nextRotationGroup(series); ok {
+		ids, _ := json.Marshal([]uuid.UUID{group.ID})
+		run.AudienceGroupIDs = string(ids)
+		run.Name += " · " + group.Name
+	}
+	run.RotateGroups, run.RotationIndex = false, 0
 	run.OccasionDate = occasionDate
 	run.Recurrence, run.RecurrenceUntil, run.SeriesStart, run.RunCount = mktRecurNone, "", nil, 0
 	run.Status = mktStatusSending

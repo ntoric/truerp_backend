@@ -70,6 +70,21 @@ func pluConflictProduct(userID uuid.UUID, plu string, excludeID *uuid.UUID) (*mo
 func GetProducts(c *gin.Context) {
 	userID := c.MustGet("user_id").(uuid.UUID)
 
+	// With the shared cache, a client already holding the current catalog is
+	// answered before any query runs. The token is read before the data so a
+	// concurrent write can only make the ETag older than the body, never newer.
+	scope := productsETagScope(c, userID)
+	versionTag := ""
+	if version, ok := utils.CatalogVersion(c.Request.Context(), userID); ok {
+		versionTag = utils.WeakETag("v-", append(scope, version)...)
+		if utils.ETagMatches(c.GetHeader("If-None-Match"), versionTag) {
+			utils.SetRevalidateHeaders(c)
+			c.Header("ETag", versionTag)
+			c.Status(http.StatusNotModified)
+			return
+		}
+	}
+
 	var products []models.Product
 	query := utils.DB.Model(&models.Product{}).Where("user_id = ?", userID)
 
@@ -183,16 +198,49 @@ func GetProducts(c *gin.Context) {
 		})
 	}
 
+	var resp interface{} = out
 	if paginated {
-		c.JSON(http.StatusOK, gin.H{
+		resp = gin.H{
 			"products": out,
 			"total":    total,
 			"page":     page,
 			"per_page": perPage,
-		})
+		}
+	}
+	if versionTag != "" {
+		utils.SetRevalidateHeaders(c)
+		c.Header("ETag", versionTag)
+		c.JSON(http.StatusOK, resp)
 		return
 	}
-	c.JSON(http.StatusOK, out)
+	utils.RespondJSONWithBodyETag(c, resp, scope...)
+}
+
+// productsResponseVersion changes whenever the /products response shape
+// does, so clients don't revalidate an old shape against a new server.
+const productsResponseVersion = "1"
+
+// productsETagScope is everything besides the data that shapes a /products
+// response: the store, the query, and which fields the caller may see.
+func productsETagScope(c *gin.Context, userID uuid.UUID) []string {
+	storeID := ""
+	if v, ok := c.Get("store_id"); ok {
+		if id, ok := v.(uuid.UUID); ok {
+			storeID = id.String()
+		}
+	}
+	mask := ""
+	for _, perm := range []string{"products.cost_price", "pos.cost_price", "parties.balances", "staff.salary"} {
+		if utils.Can(c, perm) {
+			mask += "1"
+		} else {
+			mask += "0"
+		}
+	}
+	return []string{
+		"products", productsResponseVersion, os.Getenv("APP_VERSION"),
+		userID.String(), storeID, mask, c.Request.URL.RawQuery,
+	}
 }
 
 func GetProductUnits(c *gin.Context) {
