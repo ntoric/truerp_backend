@@ -499,6 +499,13 @@ func CreatePurchaseBill(c *gin.Context) {
 		} `json:"items" binding:"required,min=1"`
 	}
 
+	// Keep the raw body: an idempotent hit on a draft replays it as an update.
+	rawBody, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request body"})
+		return
+	}
+	c.Request.Body = io.NopCloser(bytes.NewReader(rawBody))
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -515,6 +522,16 @@ func CreatePurchaseBill(c *gin.Context) {
 	}
 	if input.ClientBillID != nil && *input.ClientBillID != uuid.Nil {
 		if existing, ok := findPurchaseBillByClientBillID(userID, *input.ClientBillID); ok {
+			// The match is the form's own autosaved draft (its POST landed
+			// but the client never learned the id, e.g. a timed-out
+			// response). Returning it as-is would report success while the
+			// bill stays a draft with no payment — apply this save to it.
+			if existing.Status == "draft" {
+				c.Request.Body = io.NopCloser(bytes.NewReader(rawBody))
+				c.Params = append(c.Params, gin.Param{Key: "id", Value: existing.ID.String()})
+				UpdatePurchaseBill(c)
+				return
+			}
 			attachPurchaseBillPaymentSplits(utils.DB, existing)
 			c.JSON(http.StatusOK, existing)
 			return
@@ -1182,7 +1199,11 @@ func UpdatePurchaseBill(c *gin.Context) {
 		}
 
 		// Reverse all existing linked payment outs using the previous bill state,
-		// then create a single fresh payment out for the new paid amount (if > 0).
+		// then create fresh payment outs for the new paid amount (if > 0).
+		// A draft moves no money — like CreatePurchaseBill, it only keeps the
+		// chosen splits on the bill until it is saved for real. Without this,
+		// every draft autosave paid the bill from the form's default tender
+		// (Cash) and the chosen bank was only hit on the final save.
 		reversalBill := models.PurchaseBill{
 			ID:         bill.ID,
 			PartyID:    previousPartyID,
@@ -1191,7 +1212,7 @@ func UpdatePurchaseBill(c *gin.Context) {
 		if err := reverseLinkedPurchasePaymentOuts(tx, userID, &reversalBill); err != nil {
 			return err
 		}
-		if bill.PaidAmount > 0 {
+		if bill.PaidAmount > 0 && bill.Status != "draft" {
 			notes := fmt.Sprintf("Auto-created from purchase bill %s (payment update)", bill.BillNumber)
 			if err := createLinkedPurchasePaymentOut(tx, userID, &bill, bill.PaidAmount, bill.BillDate, notes); err != nil {
 				return err

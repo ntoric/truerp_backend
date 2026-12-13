@@ -286,6 +286,7 @@ func runRawMigrations(db *gorm.DB) {
 	SeedDefaultCategoriesForAllUsers(db)
 	SeedDefaultVendorsForAllUsers(db)
 	migrateWarehouseCodeUnique(db)
+	migrateBankAccountSinglePrimary(db)
 	backfillProductGstEnabled(db)
 	BackfillProductPLUs(db)
 	backfillInvoiceSourceLinks(db)
@@ -293,6 +294,59 @@ func runRawMigrations(db *gorm.DB) {
 	resetInvoicePartyBalanceToggle(db)
 	backfillWhatsAppGatewayFromDeveloperSettings(db)
 	reactivateEditedParties(db)
+	roundStockQtyResidue(db)
+}
+
+// roundStockQtyResidue strips floating-point residue (e.g. -1.78e-15 shown as
+// stock) that stock writes left in inventory_stocks and stock_daily_snapshots
+// before their BeforeSave hooks rounded quantities. Runs once, tracked in
+// data_repairs.
+func roundStockQtyResidue(db *gorm.DB) {
+	if !db.Migrator().HasTable(&models.InventoryStock{}) {
+		return
+	}
+	if err := db.Exec(`CREATE TABLE IF NOT EXISTS data_repairs (
+		name VARCHAR(200) PRIMARY KEY,
+		applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`).Error; err != nil {
+		log.Printf("roundStockQtyResidue: create marker table failed: %v", err)
+		return
+	}
+	const marker = "stock_qty_float_residue_v1"
+	var applied int64
+	if err := db.Raw(`SELECT COUNT(*) FROM data_repairs WHERE name = ?`, marker).Scan(&applied).Error; err != nil {
+		log.Printf("roundStockQtyResidue: marker check failed: %v", err)
+		return
+	}
+	if applied > 0 {
+		return
+	}
+	res := db.Exec(`UPDATE inventory_stocks SET
+		quantity = ROUND(quantity, 6),
+		available_qty = ROUND(available_qty, 6),
+		reserved_qty = ROUND(reserved_qty, 6),
+		initial_quantity = ROUND(initial_quantity, 6)
+		WHERE quantity <> ROUND(quantity, 6) OR available_qty <> ROUND(available_qty, 6)
+		   OR reserved_qty <> ROUND(reserved_qty, 6) OR initial_quantity <> ROUND(initial_quantity, 6)`)
+	if res.Error != nil {
+		log.Printf("roundStockQtyResidue: inventory_stocks failed: %v", res.Error)
+		return
+	}
+	log.Printf("roundStockQtyResidue: rounded %d inventory_stocks rows", res.RowsAffected)
+	if db.Migrator().HasTable(&models.StockDailySnapshot{}) {
+		res = db.Exec(`UPDATE stock_daily_snapshots SET
+			opening_qty = ROUND(opening_qty, 6),
+			in_qty = ROUND(in_qty, 6),
+			out_qty = ROUND(out_qty, 6),
+			closing_qty = ROUND(closing_qty, 6)
+			WHERE opening_qty <> ROUND(opening_qty, 6) OR in_qty <> ROUND(in_qty, 6)
+			   OR out_qty <> ROUND(out_qty, 6) OR closing_qty <> ROUND(closing_qty, 6)`)
+		if res.Error != nil {
+			log.Printf("roundStockQtyResidue: stock_daily_snapshots failed: %v", res.Error)
+			return
+		}
+		log.Printf("roundStockQtyResidue: rounded %d stock_daily_snapshots rows", res.RowsAffected)
+	}
+	db.Exec(`INSERT INTO data_repairs (name) VALUES (?)`, marker)
 }
 
 // reactivateEditedParties undoes a bug where editing a party on the web
@@ -517,6 +571,40 @@ func migrateWarehouseCodeUnique(db *gorm.DB) {
 		if err := db.Migrator().CreateIndex(&models.Warehouse{}, "idx_warehouses_user_code"); err != nil {
 			log.Printf("migrateWarehouseCodeUnique: create idx_warehouses_user_code failed: %v", err)
 		}
+	}
+}
+
+// migrateBankAccountSinglePrimary enforces at most one live primary bank
+// account per user. Deleted accounts lose the flag (SetPrimaryBankAccount used
+// to skip them, so a deleted former primary could still read as primary), any
+// user left with several live primaries keeps only the most recently updated
+// one, and a partial unique index stops it happening again.
+func migrateBankAccountSinglePrimary(db *gorm.DB) {
+	if err := db.Exec(`UPDATE bank_accounts SET is_primary = false WHERE is_primary = true AND deleted_at IS NOT NULL`).Error; err != nil {
+		log.Printf("migrateBankAccountSinglePrimary: clear deleted primaries failed: %v", err)
+	}
+
+	var accounts []models.BankAccount
+	if err := db.Where("is_primary = ?", true).Order("user_id, updated_at DESC, created_at DESC").Find(&accounts).Error; err != nil {
+		log.Printf("migrateBankAccountSinglePrimary: load primaries failed: %v", err)
+		return
+	}
+	kept := make(map[string]bool, len(accounts))
+	for _, acc := range accounts {
+		owner := acc.UserID.String()
+		if !kept[owner] {
+			kept[owner] = true
+			continue
+		}
+		if err := db.Model(&models.BankAccount{}).Where("id = ?", acc.ID).Update("is_primary", false).Error; err != nil {
+			log.Printf("migrateBankAccountSinglePrimary: unset extra primary %s failed: %v", acc.ID, err)
+		} else {
+			log.Printf("migrateBankAccountSinglePrimary: user %s had several primary accounts; unset %s", owner, acc.ID)
+		}
+	}
+
+	if err := db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_bank_accounts_user_primary ON bank_accounts(user_id) WHERE is_primary = true AND deleted_at IS NULL`).Error; err != nil {
+		log.Printf("migrateBankAccountSinglePrimary: create idx_bank_accounts_user_primary failed: %v", err)
 	}
 }
 

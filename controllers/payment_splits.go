@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 	"truerp/models"
+	"truerp/utils"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -147,6 +148,12 @@ func modelSplitsFromResolved(resolved []resolvedPaymentSplit) []models.PaymentSp
 }
 
 func resolveInvoicePaymentSplits(userID uuid.UUID, splits []models.PaymentSplit, fallbackMode string, fallbackAmount float64, explicitAccount ...*uuid.UUID) ([]resolvedPaymentSplit, error) {
+	return resolveInvoicePaymentSplitsDB(utils.DB, userID, splits, fallbackMode, fallbackAmount, explicitAccount...)
+}
+
+// resolveInvoicePaymentSplitsDB resolves through db; pass the open transaction
+// when called inside one (see resolveBankAccountForPaymentModeDB).
+func resolveInvoicePaymentSplitsDB(db *gorm.DB, userID uuid.UUID, splits []models.PaymentSplit, fallbackMode string, fallbackAmount float64, explicitAccount ...*uuid.UUID) ([]resolvedPaymentSplit, error) {
 	merged := mergePaymentSplits(splits)
 	if len(merged) == 0 && fallbackAmount > 0.009 {
 		merged = []models.PaymentSplit{{
@@ -167,7 +174,7 @@ func resolveInvoicePaymentSplits(userID uuid.UUID, splits []models.PaymentSplit,
 		if accountID == nil && len(merged) == 1 {
 			accountID = explicit
 		}
-		resolvedID, err := resolveBankAccountForPaymentMode(userID, split.Mode, accountID)
+		resolvedID, err := resolveBankAccountForPaymentModeDB(db, userID, split.Mode, accountID)
 		if err != nil {
 			return nil, err
 		}

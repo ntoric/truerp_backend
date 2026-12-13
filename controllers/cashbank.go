@@ -141,7 +141,15 @@ func DeleteBankAccount(c *gin.Context) {
 		return
 	}
 
-	if err := utils.DB.Delete(&account).Error; err != nil {
+	// A deleted account must not keep reading as primary.
+	if err := utils.DB.Transaction(func(tx *gorm.DB) error {
+		if account.IsPrimary {
+			if err := tx.Model(&account).Update("is_primary", false).Error; err != nil {
+				return err
+			}
+		}
+		return tx.Delete(&account).Error
+	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete bank account"})
 		return
 	}
@@ -159,8 +167,11 @@ func SetPrimaryBankAccount(c *gin.Context) {
 		return
 	}
 
+	// Only one account may be primary: unmark every other account first,
+	// deleted ones included so a removed former primary never reads as one.
+	// The unique index idx_bank_accounts_user_primary backs this up.
 	tx := utils.DB.Begin()
-	if err := tx.Model(&models.BankAccount{}).Where("user_id = ?", userID).Update("is_primary", false).Error; err != nil {
+	if err := tx.Unscoped().Model(&models.BankAccount{}).Where("user_id = ? AND id <> ? AND is_primary = ?", userID, account.ID, true).Update("is_primary", false).Error; err != nil {
 		tx.Rollback()
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update primary account"})
 		return
@@ -173,7 +184,10 @@ func SetPrimaryBankAccount(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to set primary account"})
 		return
 	}
-	tx.Commit()
+	if err := tx.Commit().Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to set primary account"})
+		return
+	}
 
 	account.IsPrimary = true
 	account.IsActive = true

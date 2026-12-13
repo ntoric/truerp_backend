@@ -158,7 +158,7 @@ func createLinkedSalePaymentInInternal(tx *gorm.DB, userID uuid.UUID, invoice *m
 	if amount <= 0 || invoice == nil {
 		return nil
 	}
-	resolved, err := resolveInvoicePaymentSplits(userID, invoice.PaymentSplits, invoice.PaymentMode, amount)
+	resolved, err := resolveInvoicePaymentSplitsDB(tx, userID, invoice.PaymentSplits, invoice.PaymentMode, amount)
 	if err != nil {
 		return err
 	}
@@ -828,11 +828,11 @@ func createLinkedPurchasePaymentOutInternal(tx *gorm.DB, userID uuid.UUID, bill 
 	var resolved []resolvedPaymentSplit
 	var err error
 	if len(mergePaymentSplits(bill.PaymentSplits)) == 0 {
-		resolved, err = resolveInvoicePaymentSplits(userID, nil, bill.PaymentMode, amount, bill.BankAccountID)
+		resolved, err = resolveInvoicePaymentSplitsDB(tx, userID, nil, bill.PaymentMode, amount, bill.BankAccountID)
 	} else {
 		// adjustPaymentSplitsToAmount guarantees the splits sum to the paid
 		// amount, topping up the last tender when the bill was short-paid.
-		resolved, err = resolveInvoicePaymentSplits(userID, adjustPaymentSplitsToAmount(bill.PaymentSplits, amount), bill.PaymentMode, amount, bill.BankAccountID)
+		resolved, err = resolveInvoicePaymentSplitsDB(tx, userID, adjustPaymentSplitsToAmount(bill.PaymentSplits, amount), bill.PaymentMode, amount, bill.BankAccountID)
 	}
 	if err != nil {
 		return err
@@ -1161,11 +1161,17 @@ func purgeRefundedPayrollCashOut(tx *gorm.DB, userID uuid.UUID, reference string
 }
 
 func validateUserBankAccount(userID uuid.UUID, accountID *uuid.UUID) error {
+	return validateUserBankAccountDB(utils.DB, userID, accountID)
+}
+
+// validateUserBankAccountDB checks the account through db — pass the open
+// transaction when validating inside one (see resolveBankAccountForPaymentModeDB).
+func validateUserBankAccountDB(db *gorm.DB, userID uuid.UUID, accountID *uuid.UUID) error {
 	if accountID == nil {
 		return nil
 	}
 	var account models.BankAccount
-	return utils.DB.Where("user_id = ? AND id = ? AND is_active = ?", userID, *accountID, true).First(&account).Error
+	return db.Where("user_id = ? AND id = ? AND is_active = ?", userID, *accountID, true).First(&account).Error
 }
 
 const paymentInNumberPrefix = "PIN"

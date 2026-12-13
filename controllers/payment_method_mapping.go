@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 const paymentMethodInitialInvestment = "initial_investment"
@@ -45,20 +46,29 @@ func isUnpaidPaymentMode(mode string) bool {
 }
 
 func resolveBankAccountForPaymentMode(userID uuid.UUID, paymentMode string, explicit *uuid.UUID) (*uuid.UUID, error) {
+	return resolveBankAccountForPaymentModeDB(utils.DB, userID, paymentMode, explicit)
+}
+
+// resolveBankAccountForPaymentModeDB is resolveBankAccountForPaymentMode on a
+// caller-supplied handle. Pass the open transaction when resolving inside one:
+// reading through the global pool there would run on a second connection,
+// which SQLite blocks on the transaction's write lock (Postgres would also
+// miss rows the transaction has not committed yet).
+func resolveBankAccountForPaymentModeDB(db *gorm.DB, userID uuid.UUID, paymentMode string, explicit *uuid.UUID) (*uuid.UUID, error) {
 	// Opening stock / capital contributions must never hit cash or bank, and
 	// an unpaid bill has no money movement to route.
 	if isInitialInvestmentPayment(paymentMode) || isUnpaidPaymentMode(paymentMode) {
 		return nil, nil
 	}
 
-	if utils.DB == nil {
+	if db == nil {
 		// Unit tests without a global DB: trust the explicit account and skip
 		// the mapping/primary lookups.
 		return explicit, nil
 	}
 
 	if explicit != nil {
-		if err := validateUserBankAccount(userID, explicit); err != nil {
+		if err := validateUserBankAccountDB(db, userID, explicit); err != nil {
 			return nil, err
 		}
 		return explicit, nil
@@ -66,9 +76,9 @@ func resolveBankAccountForPaymentMode(userID uuid.UUID, paymentMode string, expl
 
 	mode := normalizePaymentMethod(paymentMode)
 	var mapping models.PaymentMethodAccountMap
-	if err := utils.DB.Where("user_id = ? AND payment_method = ?", userID, mode).First(&mapping).Error; err == nil {
+	if err := db.Where("user_id = ? AND payment_method = ?", userID, mode).First(&mapping).Error; err == nil {
 		if mapping.BankAccountID != nil {
-			if err := validateUserBankAccount(userID, mapping.BankAccountID); err != nil {
+			if err := validateUserBankAccountDB(db, userID, mapping.BankAccountID); err != nil {
 				return nil, err
 			}
 		}
@@ -80,7 +90,7 @@ func resolveBankAccountForPaymentMode(userID uuid.UUID, paymentMode string, expl
 	}
 
 	var primary models.BankAccount
-	if err := utils.DB.Where("user_id = ? AND is_primary = ? AND is_active = ?", userID, true, true).First(&primary).Error; err == nil {
+	if err := db.Where("user_id = ? AND is_primary = ? AND is_active = ?", userID, true, true).First(&primary).Error; err == nil {
 		id := primary.ID
 		return &id, nil
 	}
@@ -99,10 +109,14 @@ func GetPaymentMethodMappings(c *gin.Context) {
 		savedByMethod[row.PaymentMethod] = id
 	}
 
+	// Configured distinguishes a saved row from a default one: both can carry
+	// a nil account, but a saved nil means "Cash in hand" while an unsaved
+	// method falls back to the primary bank (resolveBankAccountForPaymentMode).
 	type mappingRow struct {
 		PaymentMethod string     `json:"payment_method"`
 		Label         string     `json:"label"`
 		BankAccountID *uuid.UUID `json:"bank_account_id"`
+		Configured    bool       `json:"configured"`
 	}
 
 	rows := make([]mappingRow, 0, len(standardPaymentMethods))
@@ -120,6 +134,7 @@ func GetPaymentMethodMappings(c *gin.Context) {
 			PaymentMethod: method.Key,
 			Label:         method.Label,
 			BankAccountID: accountID,
+			Configured:    true,
 		})
 	}
 
