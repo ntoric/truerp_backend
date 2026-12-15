@@ -932,6 +932,18 @@ func SetupRoutes(r *gin.Engine) {
 		settings.PUT("/party-statement", controllers.UpdatePartyStatementSettings)
 		settings.POST("/party-statement/test", controllers.TestPartyStatement)
 
+		// Scheduled custom messages (reminders etc.) to parties, staff, users and
+		// extra contacts over WhatsApp / Telegram / email / SMS, per store
+		settings.GET("/scheduled-messages", controllers.ListScheduledMessages)
+		settings.GET("/scheduled-messages/options", controllers.GetScheduledMessageOptions)
+		settings.POST("/scheduled-messages", controllers.CreateScheduledMessage)
+		settings.POST("/scheduled-messages/preview", controllers.PreviewScheduledMessage)
+		settings.PUT("/scheduled-messages/:id", controllers.UpdateScheduledMessage)
+		settings.PUT("/scheduled-messages/:id/active", controllers.SetScheduledMessageActive)
+		settings.DELETE("/scheduled-messages/:id", controllers.DeleteScheduledMessage)
+		settings.POST("/scheduled-messages/:id/send-now", controllers.SendScheduledMessageNow)
+		settings.GET("/scheduled-messages/:id/deliveries", controllers.GetScheduledMessageDeliveries)
+
 		// Reminders
 		settings.GET("/reminders", controllers.GetReminders)
 		settings.POST("/reminders", controllers.CreateReminder)

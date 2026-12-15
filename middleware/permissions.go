@@ -327,6 +327,7 @@ GET /settings/reminders: notifications.read notifications.reminders settings.rea
 GET /settings/whatsapp-invoice/logs: invoices.print settings.read settings.update
 GET /settings/telegram/logs: invoices.print settings.read settings.update
 GET /settings/party-statement: parties.balances settings.read settings.update
+GET /settings/scheduled-messages/*: settings.read settings.update
 GET /settings/users: users.read users.create users.update users.delete
 POST /settings/users/:id/reset-password: users.update
 POST /settings/users: users.create

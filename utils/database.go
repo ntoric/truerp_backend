@@ -210,6 +210,8 @@ func allApplicationModels() []interface{} {
 		&models.WhatsAppRecipient{},
 		&models.MarketingCampaign{},
 		&models.MarketingCampaignDelivery{},
+		&models.ScheduledMessage{},
+		&models.ScheduledMessageDelivery{},
 		&models.MarketingOptOut{},
 		&models.MarketingAudienceGroup{},
 		&models.MarketingAudienceMember{},

@@ -73,6 +73,8 @@ func main() {
 	controllers.StartWebhookLogPruner()
 	// Scheduled party balance statements (WhatsApp)
 	controllers.StartPartyStatementScheduler()
+	// Scheduled custom messages / reminders (Settings → Customer Messaging)
+	controllers.StartScheduledMessageScheduler()
 
 	// Start the background scheduler that runs the nightly database
 	// maintenance (dead-tuple / bloat cleanup) at the configured IST time
