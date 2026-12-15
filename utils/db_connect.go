@@ -87,9 +87,36 @@ func openSQLite() (*gorm.DB, error) {
 
 	log.Printf("Opening SQLite database: %s", dbPath)
 
-	return gorm.Open(sqlite.Open(dbPath), &gorm.Config{
+	return gorm.Open(sqlite.Open(sqliteDSN(dbPath)), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Info),
 	})
+}
+
+// sqliteConnParams keep concurrent requests from failing with "database is
+// locked": WAL lets reads run while a write commits, the busy timeout makes a
+// blocked statement wait instead of erroring, and immediate transactions take
+// the write lock up front so two writers cannot deadlock upgrading a read lock.
+var sqliteConnParams = [][2]string{
+	{"_journal_mode", "WAL"},
+	{"_busy_timeout", "15000"},
+	{"_txlock", "immediate"},
+}
+
+// sqliteDSN appends sqliteConnParams to a database path, leaving any of them
+// the path already sets untouched.
+func sqliteDSN(dbPath string) string {
+	dsn := dbPath
+	for _, kv := range sqliteConnParams {
+		if strings.Contains(dsn, kv[0]+"=") {
+			continue
+		}
+		sep := "?"
+		if strings.Contains(dsn, "?") {
+			sep = "&"
+		}
+		dsn += sep + kv[0] + "=" + kv[1]
+	}
+	return dsn
 }
 
 func openDatabase() (*gorm.DB, Dialect, error) {

@@ -113,16 +113,36 @@ func AccessOfRoles(db *gorm.DB, ownerID uuid.UUID, builtin []string, customIDs [
 		ensureRolesMu.Unlock()
 	}
 	var roleIDs []uuid.UUID
+	isAdmin := false
 	if len(builtin) > 0 {
-		if err := db.Model(&models.Role{}).
+		var rows []struct {
+			ID        uuid.UUID
+			SystemKey string
+		}
+		if err := db.Model(&models.Role{}).Select("id", "system_key").
 			Where("user_id = ? AND system_key IN ? AND is_active = ?", ownerID, builtin, true).
-			Pluck("id", &roleIDs).Error; err != nil {
+			Scan(&rows).Error; err != nil {
 			return Access{}, err
+		}
+		for _, r := range rows {
+			roleIDs = append(roleIDs, r.ID)
+			isAdmin = isAdmin || r.SystemKey == RoleKeyAdmin
 		}
 	}
 	roleIDs = append(roleIDs, customIDs...)
+	granted := NewAccess()
+	if isAdmin {
+		var on []bool
+		if err := db.Model(&models.Store{}).Where("owner_user_id = ?", ownerID).
+			Limit(1).Pluck("admin_role_management", &on).Error; err != nil {
+			return Access{}, err
+		}
+		if len(on) == 1 && on[0] {
+			granted.perms["roles.manage"] = true
+		}
+	}
 	if len(roleIDs) == 0 {
-		return NewAccess(), nil
+		return granted, nil
 	}
 
 	var keys []string
@@ -133,9 +153,8 @@ func AccessOfRoles(db *gorm.DB, ownerID uuid.UUID, builtin []string, customIDs [
 	if err != nil {
 		return Access{}, err
 	}
-	granted := NewAccess()
 	for _, key := range keys {
-		if !superAdminOnlyPermissions[key] {
+		if !reservedPermissions[key] {
 			granted.perms[key] = true
 		}
 	}
@@ -174,14 +193,30 @@ func (a Access) Covers(b Access) bool {
 	return true
 }
 
-// superAdminOnlyPermissions would let their holder grant themselves anything
-// or reach every store, so no other role can have them.
-var superAdminOnlyPermissions = map[string]bool{
-	"roles.manage": true, "stores.manage": true, "settings.developer": true,
+// reservedPermissions can't be given through roles, whatever is stored in
+// the database. stores.manage and settings.developer reach every store or the
+// server itself and stay with Super Admin (their routes also check
+// SuperAdminRequired). roles.manage goes to Admins of stores whose super admin
+// switched on Store.AdminRoleManagement (see AccessOfRoles).
+var reservedPermissions = map[string]bool{
+	"stores.manage": true, "settings.developer": true, "roles.manage": true,
 }
 
-// IsSuperAdminOnlyPermission reports whether no other role can have the key.
-func IsSuperAdminOnlyPermission(key string) bool { return superAdminOnlyPermissions[key] }
+// IsReservedPermission reports whether no role but Super Admin can have key.
+func IsReservedPermission(key string) bool { return reservedPermissions[key] }
+
+// IsSuperAdminOnly reports whether only super admins may add p to a role or
+// take it away. Super admins choose this per permission; reserved
+// permissions always are.
+func IsSuperAdminOnly(p models.Permission) bool {
+	if reservedPermissions[p.Name] {
+		return true
+	}
+	if p.SuperAdminOnly != nil {
+		return *p.SuperAdminOnly
+	}
+	return superAdminOnlyByDefault(p.Name)
+}
 
 // Can reports whether the caller holds at least one of the permissions, for
 // checks that depend on the request body. AuthRequired always sets the access;

@@ -30,6 +30,7 @@ func SetupRoutes(r *gin.Engine) {
 		auth.POST("/reset-password", controllers.ResetPassword)
 		auth.POST("/set-password", middleware.AuthRequired(), controllers.SetPassword)
 		auth.GET("/profile", middleware.AuthRequired(), controllers.GetProfile)
+		auth.POST("/refresh", middleware.AuthRequired(), controllers.RefreshToken)
 		auth.PUT("/profile", middleware.AuthRequired(), controllers.UpdateProfile)
 		auth.GET("/my-stores", middleware.AuthRequired(), controllers.MyStores)
 		auth.POST("/app-version", middleware.AuthRequired(), controllers.ReportAppVersion)
@@ -76,6 +77,7 @@ func SetupRoutes(r *gin.Engine) {
 		stores.POST("", controllers.CreateStore)
 		stores.GET("/:id", controllers.GetStore)
 		stores.PUT("/:id", controllers.UpdateStore)
+		stores.PUT("/:id/admin-role-management", controllers.SetAdminRoleManagement)
 		stores.DELETE("/:id", controllers.DeleteStore)
 		stores.POST("/:id/reset", controllers.ResetStore)
 		stores.GET("/:id/users", controllers.ListStoreUsers)
@@ -593,6 +595,7 @@ func SetupRoutes(r *gin.Engine) {
 		compliance.PUT("/roles/:id", controllers.UpdateRole)
 		compliance.DELETE("/roles/:id", controllers.DeleteRole)
 		compliance.GET("/permissions", controllers.GetPermissions)
+		compliance.PUT("/permissions/super-admin-only", middleware.SuperAdminRequired(), controllers.UpdateSuperAdminOnlyPermissions)
 
 		// IP Restrictions
 		compliance.GET("/ip-restrictions", controllers.GetIPRestrictions)

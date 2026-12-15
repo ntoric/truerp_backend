@@ -259,7 +259,7 @@ func UpdateBusinessUser(c *gin.Context) {
 			if input.CustomRoleIDs != nil {
 				custom = *input.CustomRoleIDs
 			}
-			set, err = resolveRoleSet(utils.DB, actor, builtin, custom, held)
+			set, err = resolveRoleSet(utils.DB, actor, builtin, custom, held, canAssignCustomRoles(c, actor))
 		}
 		if err != nil {
 			status, msg := roleErrorStatus(err)

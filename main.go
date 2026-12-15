@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 	"truerp/controllers"
 	"truerp/middleware"
 	"truerp/routes"
@@ -25,6 +26,7 @@ func main() {
 	} else {
 		log.Println("WARNING: JWT_SECRET is not set; using insecure default. Set JWT_SECRET in production.")
 	}
+	utils.ConfigureSessionTokenTTL(24 * time.Hour)
 
 	utils.InitDatabase()
 

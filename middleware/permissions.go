@@ -210,6 +210,7 @@ DELETE /notifications/:id: notifications.read
 GET /compliance/audit-logs/*: audit.read
 * /compliance/roles/*: roles.manage
 GET /compliance/permissions: roles.manage
+PUT /compliance/permissions/super-admin-only: open
 GET /compliance/backups: data.export
 POST /compliance/backups: data.export
 * /compliance/*: settings.developer

@@ -131,8 +131,10 @@ func userBuiltinRoles(u models.User, hasCustom bool) []string {
 }
 
 // resolveRoleSet validates the roles actor wants to give. Roles in held may
-// always be kept; newly added ones must be assignable by the actor.
-func resolveRoleSet(db *gorm.DB, actor models.User, builtin, customIDs []string, held roleSet) (roleSet, error) {
+// always be kept; newly added ones must be assignable by the actor. Custom
+// roles can be given by super admins and, when assignCustom is set, by those
+// who manage roles (canAssignCustomRoles).
+func resolveRoleSet(db *gorm.DB, actor models.User, builtin, customIDs []string, held roleSet, assignCustom bool) (roleSet, error) {
 	var out roleSet
 	superAdmin := utils.IsSuperAdminRole(actor.Role)
 
@@ -173,8 +175,8 @@ func resolveRoleSet(db *gorm.DB, actor models.User, builtin, customIDs []string,
 		}
 		seen[id] = true
 		if !heldCustom[id] {
-			if !superAdmin {
-				return out, &roleError{http.StatusForbidden, "Only super admins can assign custom roles"}
+			if !superAdmin && !assignCustom {
+				return out, &roleError{http.StatusForbidden, "Only people who manage roles can assign custom roles"}
 			}
 			var count int64
 			if err := customRoles(db).Where("id = ? AND is_active = ?", id, true).Count(&count).Error; err != nil {

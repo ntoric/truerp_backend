@@ -1222,7 +1222,7 @@ func CreateBusinessUser(c *gin.Context) {
 
 	var roleAssignment *roleSet
 	if input.Roles != nil || input.CustomRoleIDs != nil {
-		set, err := resolveRoleSet(utils.DB, actor, input.Roles, input.CustomRoleIDs, roleSet{})
+		set, err := resolveRoleSet(utils.DB, actor, input.Roles, input.CustomRoleIDs, roleSet{}, canAssignCustomRoles(c, actor))
 		if err != nil {
 			status, msg := roleErrorStatus(err)
 			c.JSON(status, gin.H{"error": msg, "fields": gin.H{"role": msg}})

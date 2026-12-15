@@ -81,30 +81,24 @@ func GetAuditLogStats(c *gin.Context) {
 }
 
 // Role & Permission Management
-func requireSuperAdminForRoles(c *gin.Context) bool {
-	actor, err := loadActor(c)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
-		return false
-	}
-	if !utils.IsSuperAdminRole(actor.Role) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Only super admins can manage role permissions"})
-		return false
-	}
-	return true
-}
 
+// GetRoles lists the roles the caller may see: the current store's built-in
+// roles and every custom role. Only super admins see Super Admin's.
 func GetRoles(c *gin.Context) {
-	if !requireSuperAdminForRoles(c) {
+	m, ok := requireRoleManager(c)
+	if !ok {
 		return
 	}
-	userID := c.MustGet("user_id").(uuid.UUID)
 
 	// Idempotent: creates any missing system role and adopts legacy ones.
-	utils.EnsureDefaultRoles(utils.DB, userID)
+	utils.EnsureDefaultRoles(utils.DB, m.ownerID)
 
+	query := editableRoles(utils.DB, m.ownerID)
+	if !m.superAdmin {
+		query = query.Where("COALESCE(system_key, '') <> ?", utils.RoleKeySuperAdmin)
+	}
 	var roles []models.Role
-	if err := editableRoles(utils.DB, userID).
+	if err := query.
 		Order("CASE WHEN COALESCE(system_key, '') = '' THEN 1 ELSE 0 END, created_at").
 		Preload("Permissions", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order") }).
 		Find(&roles).Error; err != nil {
@@ -112,14 +106,18 @@ func GetRoles(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, roles)
+	out := make([]roleView, len(roles))
+	for i, role := range roles {
+		out[i] = roleView{Role: role, Editable: m.canEdit(role)}
+	}
+	c.JSON(http.StatusOK, out)
 }
 
 func CreateRole(c *gin.Context) {
-	if !requireSuperAdminForRoles(c) {
+	m, ok := requireRoleManager(c)
+	if !ok {
 		return
 	}
-	userID := c.MustGet("user_id").(uuid.UUID)
 
 	var input struct {
 		Name        string      `json:"name" binding:"required"`
@@ -138,7 +136,13 @@ func CreateRole(c *gin.Context) {
 		c.JSON(status, gin.H{"error": msg})
 		return
 	}
-	permissions, err := loadPermissions(utils.DB, input.Permissions)
+	requested, err := loadPermissions(utils.DB, input.Permissions)
+	if err != nil {
+		status, msg := roleErrorStatus(err)
+		c.JSON(status, gin.H{"error": msg})
+		return
+	}
+	permissions, err := m.resolveGrants(nil, requested)
 	if err != nil {
 		status, msg := roleErrorStatus(err)
 		c.JSON(status, gin.H{"error": msg})
@@ -147,7 +151,7 @@ func CreateRole(c *gin.Context) {
 
 	role := models.Role{
 		ID:          uuid.New(),
-		UserID:      userID,
+		UserID:      m.ownerID,
 		Name:        name,
 		Description: strings.TrimSpace(input.Description),
 		IsActive:    true,
@@ -166,14 +170,14 @@ func CreateRole(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, role)
+	c.JSON(http.StatusCreated, roleView{Role: role, Editable: true})
 }
 
 func UpdateRole(c *gin.Context) {
-	if !requireSuperAdminForRoles(c) {
+	m, ok := requireRoleManager(c)
+	if !ok {
 		return
 	}
-	userID := c.MustGet("user_id").(uuid.UUID)
 	id := c.Param("id")
 
 	var input struct {
@@ -189,8 +193,12 @@ func UpdateRole(c *gin.Context) {
 	}
 
 	var role models.Role
-	if err := editableRoles(utils.DB, userID).Where("id = ?", id).First(&role).Error; err != nil {
+	if err := editableRoles(utils.DB, m.ownerID).Preload("Permissions").Where("id = ?", id).First(&role).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Role not found"})
+		return
+	}
+	if !m.canEdit(role) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "This role has access you don't have, so you can't change it"})
 		return
 	}
 
@@ -217,14 +225,20 @@ func UpdateRole(c *gin.Context) {
 		updates["is_active"] = *input.IsActive
 	}
 
-	permissions, err := loadPermissions(utils.DB, input.Permissions)
-	if err != nil {
-		status, msg := roleErrorStatus(err)
-		c.JSON(status, gin.H{"error": msg})
-		return
+	var permissions []models.Permission
+	if input.Permissions != nil {
+		requested, err := loadPermissions(utils.DB, input.Permissions)
+		if err == nil {
+			permissions, err = m.resolveGrants(role.Permissions, requested)
+		}
+		if err != nil {
+			status, msg := roleErrorStatus(err)
+			c.JSON(status, gin.H{"error": msg})
+			return
+		}
 	}
 
-	err = utils.DB.Transaction(func(tx *gorm.DB) error {
+	err := utils.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&role).Updates(updates).Error; err != nil {
 			return err
 		}
@@ -238,24 +252,28 @@ func UpdateRole(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, role)
+	c.JSON(http.StatusOK, roleView{Role: role, Editable: true})
 }
 
 func DeleteRole(c *gin.Context) {
-	if !requireSuperAdminForRoles(c) {
+	m, ok := requireRoleManager(c)
+	if !ok {
 		return
 	}
-	userID := c.MustGet("user_id").(uuid.UUID)
 	id := c.Param("id")
 
 	var role models.Role
-	if err := editableRoles(utils.DB, userID).Where("id = ?", id).First(&role).Error; err != nil {
+	if err := editableRoles(utils.DB, m.ownerID).Preload("Permissions").Where("id = ?", id).First(&role).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Role not found"})
 		return
 	}
 
 	if role.IsDefault || role.SystemKey != "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Built-in roles can't be deleted. You can change their permissions instead."})
+		return
+	}
+	if !m.canEdit(role) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "This role has access you don't have, so you can't delete it"})
 		return
 	}
 
@@ -276,8 +294,12 @@ func DeleteRole(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Role deleted"})
 }
 
+// GetPermissions lists the permissions a role can have, saying which ones
+// are super admin only and which the caller may give out. Others see only the
+// permissions they have themselves.
 func GetPermissions(c *gin.Context) {
-	if !requireSuperAdminForRoles(c) {
+	m, ok := requireRoleManager(c)
+	if !ok {
 		return
 	}
 	var permissions []models.Permission
@@ -286,13 +308,70 @@ func GetPermissions(c *gin.Context) {
 		return
 	}
 
-	grantable := permissions[:0]
+	out := []permissionView{}
 	for _, p := range permissions {
-		if !utils.IsSuperAdminOnlyPermission(p.Name) {
-			grantable = append(grantable, p)
+		if utils.IsReservedPermission(p.Name) || !m.access.CanAny(p.Name) {
+			continue
+		}
+		out = append(out, permissionView{Permission: p, SuperAdminOnly: utils.IsSuperAdminOnly(p), Grantable: m.canGrant(p)})
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+// UpdateSuperAdminOnlyPermissions sets which permissions only super admins
+// may give out; every other one can be given out by those who manage roles.
+// Super admins only (see routes).
+func UpdateSuperAdminOnlyPermissions(c *gin.Context) {
+	var input struct {
+		Permissions []string `json:"super_admin_only"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil || input.Permissions == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "super_admin_only must list permission names"})
+		return
+	}
+	only := map[string]bool{}
+	for _, name := range input.Permissions {
+		if !utils.IsPermissionKey(name) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Unknown permission %q", name)})
+			return
+		}
+		only[name] = true
+	}
+
+	var permissions []models.Permission
+	if err := utils.DB.Find(&permissions).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update permissions"})
+		return
+	}
+	var on, off []string
+	for _, p := range permissions {
+		value := only[p.Name] || utils.IsReservedPermission(p.Name)
+		if p.SuperAdminOnly != nil && *p.SuperAdminOnly == value {
+			continue
+		}
+		if value {
+			on = append(on, p.Name)
+		} else {
+			off = append(off, p.Name)
 		}
 	}
-	c.JSON(http.StatusOK, grantable)
+	err := utils.DB.Transaction(func(tx *gorm.DB) error {
+		for value, names := range map[bool][]string{true: on, false: off} {
+			if len(names) == 0 {
+				continue
+			}
+			if err := tx.Model(&models.Permission{}).Where("name IN ?", names).
+				Update("super_admin_only", value).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update permissions"})
+		return
+	}
+	GetPermissions(c)
 }
 
 // IP Restrictions

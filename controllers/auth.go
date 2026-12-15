@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -548,6 +549,41 @@ func Login(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, resp)
+}
+
+// RefreshToken trades a still-valid session token for a new one, so clients
+// that stay open (the desktop app, POS terminals) are not signed out when the
+// original token reaches its expiry. OAuth and portal tokens cannot renew here.
+func RefreshToken(c *gin.Context) {
+	if _, isOAuth := c.Get("oauth_scope"); isOAuth || c.GetString("role") == "portal" {
+		c.JSON(http.StatusForbidden, gin.H{"error": "This token cannot be refreshed"})
+		return
+	}
+
+	var user models.User
+	if err := utils.DB.Select("id", "name", "email", "role", "store_id", "is_active").
+		First(&user, "id = ?", actorUserID(c)).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "User not found"})
+			return
+		}
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Could not refresh session, please retry"})
+		return
+	}
+	if !user.IsActive {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Account is deactivated"})
+		return
+	}
+
+	token, err := utils.GenerateToken(user.ID, user.Name, user.Email, user.Role, user.StoreID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate token"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"token":      token,
+		"expires_at": time.Now().Add(utils.SessionTokenTTL()).UTC().Format(time.RFC3339),
+	})
 }
 
 func GetProfile(c *gin.Context) {

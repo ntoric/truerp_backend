@@ -277,6 +277,13 @@ var catalogByKey = func() map[string]permDef {
 	return out
 }()
 
+// superAdminOnlyByDefault: until a super admin decides otherwise, permissions
+// no built-in role gets by default can only be given out by super admins.
+func superAdminOnlyByDefault(key string) bool {
+	d, ok := catalogByKey[key]
+	return reservedPermissions[key] || (ok && len(d.Roles) == 0)
+}
+
 // legacyPermissionKeys is the catalog seeded before permissions were
 // expanded. It's used to tell an untouched legacy role (safe to upgrade to
 // the new template) from one the owner customised.
@@ -356,15 +363,17 @@ func SeedPermissions(db *gorm.DB) {
 			}
 			continue
 		}
+		saOnly := superAdminOnlyByDefault(d.Key)
 		p := models.Permission{
-			ID:          uuid.New(),
-			Name:        d.Key,
-			Resource:    resource,
-			Action:      action,
-			Module:      d.Module,
-			Label:       d.Label,
-			Description: d.Description,
-			SortOrder:   i,
+			ID:             uuid.New(),
+			Name:           d.Key,
+			Resource:       resource,
+			Action:         action,
+			Module:         d.Module,
+			Label:          d.Label,
+			Description:    d.Description,
+			SortOrder:      i,
+			SuperAdminOnly: &saOnly,
 		}
 		if err := db.Create(&p).Error; err != nil {
 			log.Printf("Warning: failed to seed permission %s: %v", d.Key, err)
@@ -372,6 +381,8 @@ func SeedPermissions(db *gorm.DB) {
 		}
 		created = append(created, p)
 	}
+
+	seedSuperAdminOnly(db, existing)
 
 	if len(created) == 0 || len(existing) == 0 {
 		// Fresh install: roles don't exist yet and get full templates later.
@@ -417,6 +428,30 @@ func SeedPermissions(db *gorm.DB) {
 		})
 		if len(grant) > 0 {
 			db.Model(role).Association("Permissions").Append(&grant)
+		}
+	}
+}
+
+// seedSuperAdminOnly gives permissions that predate the super-admin-only
+// setting their default, and keeps reserved permissions locked.
+func seedSuperAdminOnly(db *gorm.DB, existing []models.Permission) {
+	var on, off []string
+	for _, p := range existing {
+		if p.SuperAdminOnly == nil || (reservedPermissions[p.Name] && !*p.SuperAdminOnly) {
+			if superAdminOnlyByDefault(p.Name) {
+				on = append(on, p.Name)
+			} else {
+				off = append(off, p.Name)
+			}
+		}
+	}
+	for value, names := range map[bool][]string{true: on, false: off} {
+		if len(names) == 0 {
+			continue
+		}
+		if err := db.Model(&models.Permission{}).Where("name IN ?", names).
+			Update("super_admin_only", value).Error; err != nil {
+			log.Printf("Warning: failed to seed super-admin-only permissions: %v", err)
 		}
 	}
 }

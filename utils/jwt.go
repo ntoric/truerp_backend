@@ -4,6 +4,8 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"errors"
+	"log"
+	"os"
 	"strings"
 	"time"
 
@@ -15,6 +17,31 @@ var jwtSecret = []byte("truerp-super-secret-key-change-in-production")
 
 func SetJWTSecret(secret string) {
 	jwtSecret = []byte(secret)
+}
+
+// sessionTokenTTL is how long a first-party login token stays valid. Clients
+// renew it through POST /auth/refresh while it is still valid.
+var sessionTokenTTL = 24 * time.Hour
+
+// ConfigureSessionTokenTTL sets the login token lifetime from SESSION_TOKEN_TTL
+// (a Go duration such as "720h"), falling back to defaultTTL.
+func ConfigureSessionTokenTTL(defaultTTL time.Duration) {
+	ttl := defaultTTL
+	if raw := strings.TrimSpace(os.Getenv("SESSION_TOKEN_TTL")); raw != "" {
+		if parsed, err := time.ParseDuration(raw); err == nil && parsed > 0 {
+			ttl = parsed
+		} else {
+			log.Printf("WARNING: invalid SESSION_TOKEN_TTL %q; using %s", raw, defaultTTL)
+		}
+	}
+	if ttl > 0 {
+		sessionTokenTTL = ttl
+	}
+}
+
+// SessionTokenTTL reports the current login token lifetime.
+func SessionTokenTTL() time.Duration {
+	return sessionTokenTTL
 }
 
 type Claims struct {
@@ -90,7 +117,7 @@ func GenerateToken(userID uuid.UUID, userName, email, role string, storeID *uuid
 		Email:    email,
 		Role:     role,
 		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour)),
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(sessionTokenTTL)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 		},
 	}

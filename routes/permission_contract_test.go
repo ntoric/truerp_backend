@@ -195,7 +195,7 @@ func TestPermissionContract(t *testing.T) {
 	f := newPermFixture(t)
 	for key := range f.perms {
 		route, listed := permissionContract[key]
-		if utils.IsSuperAdminOnlyPermission(key) {
+		if utils.IsReservedPermission(key) {
 			continue
 		}
 		if !listed {
@@ -382,7 +382,7 @@ func TestUserManagementCannotEscalate(t *testing.T) {
 	}
 	// Even if granted in the database, these stay with super admins.
 	f.grant("roles.manage", "stores.manage", "settings.developer")
-	for _, route := range []string{"GET /compliance/roles", "GET /stores", "GET /developer-settings", "DELETE /audit/logs", "POST /compliance/backups/:id/restore"} {
+	for _, route := range []string{"PUT /compliance/permissions/super-admin-only", "GET /stores", "GET /developer-settings", "DELETE /audit/logs", "POST /compliance/backups/:id/restore"} {
 		if w := f.call(route, nil); w.Code != 403 {
 			t.Errorf("%s = %d, want 403", route, w.Code)
 		}

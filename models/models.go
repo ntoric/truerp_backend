@@ -169,6 +169,9 @@ type Store struct {
 	// When set by a super admin, desktop clients for this store automatically
 	// download and install available app updates without prompting.
 	ForceUpdate bool `json:"force_update" gorm:"default:false"`
+	// AdminRoleManagement: people with the built-in Admin role may manage
+	// roles and permissions in this store (roles.manage). Set by super admins.
+	AdminRoleManagement bool `json:"admin_role_management" gorm:"default:false"`
 	// Last Tauri desktop app version reported by this store's clients.
 	AppVersion       string         `json:"app_version"`
 	AppVersionSeenAt *time.Time     `json:"app_version_seen_at"`
@@ -900,7 +903,12 @@ type InventoryStock struct {
 	ReservedQty     float64    `json:"reserved_qty" gorm:"default:0"`     // Reserved for orders
 	AvailableQty    float64    `json:"available_qty" gorm:"default:0"`    // Quantity - Reserved
 	AverageCost     float64    `json:"average_cost" gorm:"default:0"`     // Weighted average cost
-	LastUpdated     time.Time  `json:"last_updated"`
+	// SalePrice / MRP are the batch's own selling price and MRP, taken from the
+	// purchase line that brought the batch in. 0 means "not set": billing then
+	// falls back to the product's sale price. Same tax basis as Product.SalePrice.
+	SalePrice   float64   `json:"sale_price" gorm:"default:0"`
+	MRP         float64   `json:"mrp" gorm:"default:0"`
+	LastUpdated time.Time `json:"last_updated"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
 }
@@ -2526,8 +2534,12 @@ type Permission struct {
 	Label       string    `json:"label"`                    // short human-readable name, e.g. "Create sales invoices"
 	Description string    `json:"description"`
 	SortOrder   int       `json:"sort_order" gorm:"default:0"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	// SuperAdminOnly: only super admins may add this permission to a role or
+	// take it away. NULL until SeedPermissions fills in the catalog default;
+	// read it through utils.IsSuperAdminOnly.
+	SuperAdminOnly *bool     `json:"-" gorm:"column:super_admin_only"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
 type UserRole struct {

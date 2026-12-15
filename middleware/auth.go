@@ -1,6 +1,8 @@
 package middleware
 
 import (
+	"errors"
+	"log"
 	"net/http"
 	"strings"
 	"truerp/models"
@@ -9,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 func AuthRequired() gin.HandlerFunc {
@@ -68,8 +71,7 @@ func AuthRequired() gin.HandlerFunc {
 
 		var actorFlags models.User
 		if err := utils.DB.Select("id", "must_change_password", "is_active").First(&actorFlags, "id = ?", actorID).Error; err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "User not found"})
-			c.Abort()
+			abortUserLookup(c, err)
 			return
 		}
 		if !actorFlags.IsActive {
@@ -120,8 +122,7 @@ func AuthRequired() gin.HandlerFunc {
 		} else {
 			var actor models.User
 			if err := utils.DB.Select("id", "store_id", "is_store_owner").First(&actor, "id = ?", actorID).Error; err != nil {
-				c.JSON(http.StatusUnauthorized, gin.H{"error": "User not found"})
-				c.Abort()
+				abortUserLookup(c, err)
 				return
 			}
 			storeID := actor.StoreID
@@ -203,6 +204,18 @@ func AuthRequired() gin.HandlerFunc {
 		c.Next()
 		finish()
 	}
+}
+
+// abortUserLookup refuses a request whose user row could not be read. Only a
+// missing user means the session is gone (401, which signs the client out); a
+// busy or failing database is temporary (503), so the client keeps its session.
+func abortUserLookup(c *gin.Context, err error) {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "User not found"})
+		return
+	}
+	log.Printf("auth: user lookup failed: %v", err)
+	c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "Service temporarily unavailable, please retry"})
 }
 
 func isPasswordChangeAllowedPath(c *gin.Context) bool {
