@@ -246,14 +246,16 @@ func ProcessPurchaseReturn(c *gin.Context) {
 	// Update stock entries for returned items (reduce stock since we're returning to vendor)
 	for _, item := range purchaseReturn.Items {
 		entry := models.StockEntry{
-			ID:         uuid.New(),
-			UserID:     userID,
-			ItemName:   item.Description,
-			EntryType:  "return",
-			Quantity:   -item.Quantity,
-			BalanceQty: 0,
-			CostPrice:  item.UnitPrice,
-			EntryDate:  purchaseReturn.Date,
+			ID:            uuid.New(),
+			UserID:        userID,
+			ItemName:      item.Description,
+			EntryType:     "return",
+			Quantity:      -item.Quantity,
+			BalanceQty:    0,
+			CostPrice:     item.UnitPrice,
+			ReferenceID:   purchaseReturn.ID,
+			ReferenceType: "purchase_return",
+			EntryDate:     purchaseReturn.Date,
 		}
 		utils.DB.Create(&entry)
 	}
@@ -289,7 +291,9 @@ func ProcessPurchaseReturn(c *gin.Context) {
 			}
 		} else {
 			adjustPartyBalance(utils.DB, userID, purchaseReturn.PartyID, purchaseReturn.Amount)
-			settlePurchaseBillWithReturn(linkedBill, purchaseReturn.Amount)
+			covered := settlePurchaseBillWithReturn(linkedBill, purchaseReturn.Amount)
+			purchaseReturn.BillSettledAmount = &covered
+			utils.DB.Model(&purchaseReturn).Update("bill_settled_amount", covered)
 			if err := issueDebitNoteForReturn(userID, &purchaseReturn); err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create debit note"})
 				return
@@ -353,9 +357,10 @@ func issueDebitNoteForReturn(userID uuid.UUID, purchaseReturn *models.PurchaseRe
 // settlePurchaseBillWithReturn applies a credit-settled return against the
 // linked bill's outstanding amount. The covered share lands on paid_amount
 // because balance_due is always derived as total - paid across the codebase.
-func settlePurchaseBillWithReturn(bill *models.PurchaseBill, amount float64) {
+// Returns the amount actually covered.
+func settlePurchaseBillWithReturn(bill *models.PurchaseBill, amount float64) float64 {
 	if bill == nil || amount <= 0 || bill.BalanceDue <= 0 {
-		return
+		return 0
 	}
 	covered := amount
 	if covered > bill.BalanceDue {
@@ -377,6 +382,7 @@ func settlePurchaseBillWithReturn(bill *models.PurchaseBill, amount float64) {
 		"balance_due": balanceDue,
 		"status":      status,
 	})
+	return covered
 }
 
 func DeletePurchaseReturn(c *gin.Context) {

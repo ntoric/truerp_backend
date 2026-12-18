@@ -1526,6 +1526,9 @@ type SalesReturn struct {
 	// etc.) withheld from the refund; DeductionTotal is their aggregate.
 	DeductionItems []AdditionalCharge `json:"deduction_items,omitempty" gorm:"type:text;serializer:json"`
 	DeductionTotal float64            `json:"deduction_total" gorm:"default:0"`
+	CancelReason   string             `json:"cancel_reason"`
+	CancelledAt    *time.Time         `json:"cancelled_at,omitempty"`
+	CancelledBy    string             `json:"cancelled_by"`
 	// RefundAmount is the net amount returned to the party
 	// (Amount - DeductionTotal); computed on read, not persisted.
 	RefundAmount float64           `json:"refund_amount" gorm:"-"`
@@ -1553,23 +1556,30 @@ type SalesReturnItem struct {
 }
 
 type PurchaseReturn struct {
-	ID             uuid.UUID            `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
-	UserID         uuid.UUID            `json:"user_id" gorm:"type:uuid;not null;index"`
-	PartyID        uuid.UUID            `json:"party_id" gorm:"type:uuid;not null"`
-	Party          Party                `json:"party,omitempty" gorm:"foreignKey:PartyID"`
-	PurchaseBillID uuid.UUID            `json:"purchase_bill_id" gorm:"type:uuid"`
-	PurchaseBill   PurchaseBill         `json:"purchase_bill,omitempty" gorm:"foreignKey:PurchaseBillID"`
-	ReturnNumber   string               `json:"return_number" gorm:"not null;index"`
-	Date           time.Time            `json:"date" gorm:"not null"`
-	Amount         float64              `json:"amount" gorm:"default:0"`
-	Status         string               `json:"status" gorm:"default:'draft'"` // draft, processed, cancelled
-	Reason         string               `json:"reason"`
-	RefundMode     string               `json:"refund_mode"` // cash, original_payment, credit_note
-	Notes          string               `json:"notes"`
-	Items          []PurchaseReturnItem `json:"items" gorm:"foreignKey:ReturnID;constraint:OnDelete:CASCADE;"`
-	CreatedAt      time.Time            `json:"created_at"`
-	UpdatedAt      time.Time            `json:"updated_at"`
-	DeletedAt      gorm.DeletedAt       `json:"deleted_at,omitempty" gorm:"index"`
+	ID             uuid.UUID    `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
+	UserID         uuid.UUID    `json:"user_id" gorm:"type:uuid;not null;index"`
+	PartyID        uuid.UUID    `json:"party_id" gorm:"type:uuid;not null"`
+	Party          Party        `json:"party,omitempty" gorm:"foreignKey:PartyID"`
+	PurchaseBillID uuid.UUID    `json:"purchase_bill_id" gorm:"type:uuid"`
+	PurchaseBill   PurchaseBill `json:"purchase_bill,omitempty" gorm:"foreignKey:PurchaseBillID"`
+	ReturnNumber   string       `json:"return_number" gorm:"not null;index"`
+	Date           time.Time    `json:"date" gorm:"not null"`
+	Amount         float64      `json:"amount" gorm:"default:0"`
+	Status         string       `json:"status" gorm:"default:'draft'"` // draft, processed, cancelled
+	Reason         string       `json:"reason"`
+	RefundMode     string       `json:"refund_mode"` // cash, original_payment, credit_note
+	Notes          string       `json:"notes"`
+	// BillSettledAmount is the share of a credit-settled return applied to
+	// the linked bill's paid amount, so cancelling can take back exactly that.
+	// Nil on returns processed before it was recorded.
+	BillSettledAmount *float64             `json:"bill_settled_amount,omitempty"`
+	CancelReason      string               `json:"cancel_reason"`
+	CancelledAt       *time.Time           `json:"cancelled_at,omitempty"`
+	CancelledBy       string               `json:"cancelled_by"`
+	Items             []PurchaseReturnItem `json:"items" gorm:"foreignKey:ReturnID;constraint:OnDelete:CASCADE;"`
+	CreatedAt         time.Time            `json:"created_at"`
+	UpdatedAt         time.Time            `json:"updated_at"`
+	DeletedAt         gorm.DeletedAt       `json:"deleted_at,omitempty" gorm:"index"`
 }
 
 type PurchaseReturnItem struct {

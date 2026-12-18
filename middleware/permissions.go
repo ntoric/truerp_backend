@@ -244,6 +244,7 @@ DELETE /parties/:id/telegram: parties.update
 GET /sales-returns/*: sales_returns.read sales_returns.update payment_outs.create
 POST /sales-returns: sales_returns.create
 POST /sales-returns/:id/process: sales_returns.create sales_returns.update
+POST /sales-returns/:id/cancel: sales_returns.cancel
 PUT /sales-returns/:id: sales_returns.update
 DELETE /sales-returns/:id: sales_returns.delete
 
@@ -264,6 +265,7 @@ DELETE /credit-notes/:id: credit_notes.delete
 GET /purchase-returns/*: purchase_returns.read purchase_returns.update
 POST /purchase-returns: purchase_returns.create
 POST /purchase-returns/:id/process: purchase_returns.create purchase_returns.update
+POST /purchase-returns/:id/cancel: purchase_returns.cancel
 PUT /purchase-returns/:id: purchase_returns.update
 DELETE /purchase-returns/:id: purchase_returns.delete
 

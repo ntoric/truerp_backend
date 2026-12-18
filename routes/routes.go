@@ -688,6 +688,7 @@ func SetupRoutes(r *gin.Engine) {
 		salesReturns.GET("/:id", controllers.GetSalesReturn)
 		salesReturns.PUT("/:id", controllers.UpdateSalesReturn)
 		salesReturns.POST("/:id/process", controllers.ProcessSalesReturn)
+		salesReturns.POST("/:id/cancel", controllers.CancelSalesReturn)
 		salesReturns.DELETE("/:id", controllers.DeleteSalesReturn)
 	}
 
@@ -726,6 +727,7 @@ func SetupRoutes(r *gin.Engine) {
 		purchaseReturns.GET("/:id", controllers.GetPurchaseReturn)
 		purchaseReturns.PUT("/:id", controllers.UpdatePurchaseReturn)
 		purchaseReturns.POST("/:id/process", controllers.ProcessPurchaseReturn)
+		purchaseReturns.POST("/:id/cancel", controllers.CancelPurchaseReturn)
 		purchaseReturns.DELETE("/:id", controllers.DeletePurchaseReturn)
 	}
 
