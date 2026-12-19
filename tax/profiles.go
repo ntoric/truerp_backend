@@ -58,7 +58,20 @@ const (
 	CategoryZeroRated  = "zero_rated"
 	CategoryExempt     = "exempt"
 	CategoryOutOfScope = "out_of_scope"
+	// CategoryExport is a zero-rated export of goods or services. It is
+	// charged at 0% like zero_rated, but SA/BH/OM returns report exports in
+	// their own box (UAE VAT-201 reports both in box 4).
+	CategoryExport = "export"
 )
+
+// IsZeroCharged reports categories that carry no VAT on the document.
+func IsZeroCharged(category string) bool {
+	switch NormalizeCategory(category) {
+	case CategoryZeroRated, CategoryExport, CategoryExempt, CategoryOutOfScope:
+		return true
+	}
+	return false
+}
 
 func NormalizeCategory(s string) string {
 	switch strings.ToLower(strings.TrimSpace(strings.ReplaceAll(s, "-", "_"))) {
@@ -68,6 +81,8 @@ func NormalizeCategory(s string) string {
 		return CategoryExempt
 	case CategoryOutOfScope, "outside_scope", "oos":
 		return CategoryOutOfScope
+	case CategoryExport, "exports", "zero_rated_export":
+		return CategoryExport
 	case CategoryStandard:
 		return CategoryStandard
 	default:
@@ -93,7 +108,10 @@ type Profile struct {
 	Regions      []Region `json:"regions,omitempty"`
 	RegionLabel  string   `json:"region_label,omitempty"`
 	ReturnForm   string   `json:"return_form,omitempty"` // e.g. "VAT-201"; empty = generic summary
-	numberRe     *regexp.Regexp
+	// DocumentVATRounding: VAT is rounded once per rate on the document's
+	// taxable total (KSA / ZATCA BR-S-09) instead of summing rounded lines.
+	DocumentVATRounding bool `json:"document_vat_rounding,omitempty"`
+	numberRe            *regexp.Regexp
 }
 
 // ValidNumber checks the format of a VAT registration number.
@@ -135,17 +153,17 @@ var profiles = map[string]Profile{
 	},
 	"SA": {
 		Country: "SA", Name: "Saudi Arabia", Currency: "SAR", StandardRate: 15,
-		TaxLabel: "VAT", NumberLabel: "VAT No.", NumberHint: "15 digits, starts and ends with 3",
+		TaxLabel: "VAT", NumberLabel: "VAT No.", NumberHint: "15 digits, starts and ends with 3", ReturnForm: "ZATCA VAT return", DocumentVATRounding: true,
 		numberRe: regexp.MustCompile(`^3\d{13}3$`),
 	},
 	"OM": {
 		Country: "OM", Name: "Oman", Currency: "OMR", StandardRate: 5,
-		TaxLabel: "VAT", NumberLabel: "VATIN", NumberHint: "OM followed by 10 digits",
+		TaxLabel: "VAT", NumberLabel: "VATIN", NumberHint: "OM followed by 10 digits", ReturnForm: "Oman VAT return",
 		numberRe: regexp.MustCompile(`^OM\d{10}$`),
 	},
 	"BH": {
 		Country: "BH", Name: "Bahrain", Currency: "BHD", StandardRate: 10,
-		TaxLabel: "VAT", NumberLabel: "VAT Account No.", NumberHint: "15 digits",
+		TaxLabel: "VAT", NumberLabel: "VAT Account No.", NumberHint: "15 digits", ReturnForm: "NBR VAT return",
 		numberRe: regexp.MustCompile(`^\d{15}$`),
 	},
 }

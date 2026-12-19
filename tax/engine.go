@@ -152,7 +152,7 @@ func computeLine(ctx Context, l Line) LineResult {
 func vatCategoryAndRate(ctx Context, l Line) (string, float64) {
 	cat := NormalizeCategory(l.Category)
 	switch cat {
-	case CategoryZeroRated, CategoryExempt, CategoryOutOfScope:
+	case CategoryZeroRated, CategoryExport, CategoryExempt, CategoryOutOfScope:
 		return cat, 0
 	}
 	return CategoryStandard, StandardVATRate(ctx)
@@ -263,5 +263,52 @@ func ComputeDocument(ctx Context, lines []Line, docDiscount, charges float64) Do
 	}
 	out.TaxTotal += out.ChargesTax
 	out.GrandTotal = r.Total + charges + out.ChargesTax
+	if p, ok := ProfileFor(ctx.Country); ok && p.DocumentVATRounding {
+		return roundPerDocument(ctx, out, decimals)
+	}
+	return out
+}
+
+// roundPerDocument applies KSA rounding: line values are rounded to the
+// minor unit, and VAT is rounded once per rate on the document's taxable
+// total (lines plus charges), as ZATCA validates it. Line VAT stays the
+// rounded line amount (BR-KSA-50) and may not sum exactly to the total.
+func roundPerDocument(ctx Context, d DocResult, decimals int) DocResult {
+	byRate := map[float64]float64{}
+	var res Result
+	res.Lines = make([]LineResult, len(d.Lines))
+	for i, lr := range d.Lines {
+		lr.Taxable = RoundTo(lr.Taxable, decimals)
+		if !ctx.ReverseCharge {
+			lr.Tax = RoundTo(lr.Taxable*lr.TaxRate/100, decimals)
+		}
+		lr.Total = lr.Taxable + lr.Tax + lr.Cess
+		res.Lines[i] = lr
+		res.SubTotal += lr.Gross
+		res.DiscountTotal += lr.Discount
+		res.TaxableTotal += lr.Taxable
+		res.CessTotal += lr.Cess
+		res.Total += lr.Total
+		if lr.TaxRate > 0 {
+			byRate[lr.TaxRate] += lr.Taxable
+		}
+	}
+	charges := RoundTo(d.Charges, decimals)
+	if charges > 0 {
+		byRate[StandardVATRate(ctx)] += charges
+	}
+	if !ctx.ReverseCharge {
+		for rate, taxable := range byRate {
+			res.TaxTotal += RoundTo(taxable*rate/100, decimals)
+		}
+	}
+	res.TaxTotal = RoundTo(res.TaxTotal, decimals)
+	var lineTax float64
+	for _, lr := range res.Lines {
+		lineTax += lr.Tax
+	}
+	out := DocResult{Result: res, DocDiscount: d.DocDiscount, Charges: charges}
+	out.ChargesTax = RoundTo(res.TaxTotal-lineTax, decimals)
+	out.GrandTotal = RoundTo(res.TaxableTotal+charges+res.TaxTotal+res.CessTotal, decimals)
 	return out
 }

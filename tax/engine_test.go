@@ -136,3 +136,24 @@ func TestComputeDocumentVATDiscountRemainderHasNoDrift(t *testing.T) {
 		t.Fatalf("discount must be fully allocated: %v", d.TaxableTotal)
 	}
 }
+
+func TestExportCategoryIsZeroRated(t *testing.T) {
+	r := Compute(Context{Regime: RegimeVAT, Country: "SA"}, []Line{{Quantity: 1, UnitPrice: 100, Category: "exports"}})
+	if r.TaxTotal != 0 || r.Lines[0].Category != CategoryExport {
+		t.Fatalf("export line: %+v", r.Lines[0])
+	}
+}
+
+func TestKSARoundsVATPerDocument(t *testing.T) {
+	ctx := Context{Regime: RegimeVAT, Country: "SA"}
+	// Three lines of 0.10: per-line VAT is 0.02 each (0.015 rounded up) = 0.06,
+	// but ZATCA rounds the category total: 0.30 × 15% = 0.045 → 0.05.
+	d := ComputeDocument(ctx, []Line{{Quantity: 1, UnitPrice: 0.1}, {Quantity: 1, UnitPrice: 0.1}, {Quantity: 1, UnitPrice: 0.1}}, 0, 0)
+	if !near(d.TaxTotal, 0.05) || !near(d.GrandTotal, 0.35) || !near(d.Lines[0].Tax, 0.02) {
+		t.Fatalf("KSA rounding: tax %v total %v line %v", d.TaxTotal, d.GrandTotal, d.Lines[0].Tax)
+	}
+	ae := ComputeDocument(Context{Regime: RegimeVAT, Country: "AE"}, []Line{{Quantity: 1, UnitPrice: 0.1}, {Quantity: 1, UnitPrice: 0.1}, {Quantity: 1, UnitPrice: 0.1}}, 0, 0)
+	if !near(ae.TaxTotal, 0.03) { // UAE keeps per-line rounding: 3 × 0.005 → 0.01
+		t.Fatalf("UAE rounding changed: %v", ae.TaxTotal)
+	}
+}
