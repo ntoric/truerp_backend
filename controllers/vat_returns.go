@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"math"
 	"strings"
 	"time"
 	"truerp/models"
@@ -123,7 +124,9 @@ func loadVATLedger(userID uuid.UUID, s models.TaxSettings, start, end time.Time)
 		Scan(&sales)
 
 	// Additional charges are standard-rated: their VAT is the invoice tax not
-	// carried by any line.
+	// carried by any line. The same difference carries KSA's per-document
+	// rounding residual, so every invoice is included, not only those with
+	// charges.
 	var charges []struct {
 		Region  string  `gorm:"column:region"`
 		Amount  float64 `gorm:"column:amount"`
@@ -132,7 +135,7 @@ func loadVATLedger(userID uuid.UUID, s models.TaxSettings, start, end time.Time)
 	}
 	utils.DB.Table("invoices").
 		Select("invoices.place_of_supply AS region, SUM(invoices.additional_charges) AS amount, SUM(invoices.tax_total) AS vat, SUM((SELECT COALESCE(SUM(ii.tax_amount),0) FROM invoice_items ii WHERE ii.invoice_id = invoices.id)) AS line_vat").
-		Where("invoices.user_id = ? AND invoices.tax_regime = ? AND invoices.date >= ? AND invoices.date < ? AND invoices.status NOT IN ? AND invoices.deleted_at IS NULL AND invoices.additional_charges > 0",
+		Where("invoices.user_id = ? AND invoices.tax_regime = ? AND invoices.date >= ? AND invoices.date < ? AND invoices.status NOT IN ? AND invoices.deleted_at IS NULL",
 			userID, string(tax.RegimeVAT), start, end, nonTaxableStatuses).
 		Group("invoices.place_of_supply").
 		Scan(&charges)
@@ -174,7 +177,8 @@ func loadVATLedger(userID uuid.UUID, s models.TaxSettings, start, end time.Time)
 		apply(row, 1, false)
 	}
 	for _, ch := range charges {
-		if chargeVAT := ch.VAT - ch.LineVAT; chargeVAT > 0 {
+		chargeVAT := ch.VAT - ch.LineVAT
+		if ch.Amount > 0 || math.Abs(chargeVAT) > 0.0005 {
 			region(ch.Region).add(vatAmt{Amount: ch.Amount, VAT: chargeVAT})
 		}
 	}
@@ -446,4 +450,3 @@ func layoutOman(r *VATReturn, l *vatLedger, w *boxWriter) {
 		"Profit margin scheme, GCC purchases, import of goods and fixed-asset input VAT are not tracked and are reported as zero.",
 	}
 }
-

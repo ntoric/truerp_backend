@@ -1367,6 +1367,9 @@ type Party struct {
 	// TRN is the party's VAT registration number (GCC). StateCode holds the
 	// UAE emirate code for VAT businesses.
 	TRN            string  `json:"trn"`
+	// Saudi national address parts (required on ZATCA standard invoices).
+	BuildingNumber string `json:"building_number"`
+	District       string `json:"district"`
 	Address        string    `json:"address"`
 	City           string    `json:"city"`
 	State          string    `json:"state"`

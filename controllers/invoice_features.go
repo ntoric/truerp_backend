@@ -464,6 +464,12 @@ func UpdateInvoiceStatus(c *gin.Context) {
 		return
 	}
 
+	if input.Status == "cancelled" && invoice.Status != "cancelled" {
+		if msg := zatcaLockedInvoiceError(invoice.ID); msg != "" {
+			c.JSON(http.StatusConflict, gin.H{"error": msg})
+			return
+		}
+	}
 	previousInvoice := invoiceCashSnapshot(invoice)
 	prevStatus := invoice.Status
 	invoice.Status = input.Status
@@ -543,6 +549,10 @@ func UpdateInvoiceStatus(c *gin.Context) {
 		changedBy = "user"
 	}
 	recordInvoiceStatusHistory(invoice.ID, userID, prevStatus, invoice.Status, input.Note, changedBy)
+	// A draft finalised now is issued to ZATCA (Saudi VAT, Phase 2).
+	if prevStatus == "draft" && invoice.Status != "draft" && invoice.Status != "cancelled" {
+		queueZatcaForInvoice(userID, invoice.ID)
+	}
 
 	attachInvoicePaymentSplits(utils.DB, &invoice)
 	c.JSON(http.StatusOK, invoice)

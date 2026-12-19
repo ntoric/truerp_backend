@@ -524,6 +524,20 @@ func SetupRoutes(r *gin.Engine) {
 		taxGroup.GET("/vat-return", controllers.GetVATReturn)
 	}
 
+	// ZATCA (FATOORA) e-invoicing for Saudi VAT businesses.
+	zatcaGroup := r.Group("/api/v1/zatca")
+	zatcaGroup.Use(middleware.AuthRequired())
+	{
+		zatcaGroup.GET("/settings", controllers.GetZatcaSettings)
+		zatcaGroup.PUT("/settings", controllers.UpdateZatcaSettings)
+		zatcaGroup.POST("/onboard", controllers.OnboardZatca)
+		zatcaGroup.POST("/reset", controllers.ResetZatcaOnboarding)
+		zatcaGroup.GET("/documents", controllers.ListZatcaDocuments)
+		zatcaGroup.POST("/documents/:id/retry", controllers.RetryZatcaDocument)
+		zatcaGroup.GET("/documents/:id/xml", controllers.DownloadZatcaXML)
+		zatcaGroup.GET("/invoices/:id", controllers.GetInvoiceZatca)
+	}
+
 	// Tax Rate routes
 	taxRates := r.Group("/api/v1/tax-rates")
 	taxRates.Use(middleware.AuthRequired())

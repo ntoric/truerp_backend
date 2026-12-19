@@ -23,6 +23,7 @@ var invoiceArabicLabels = map[string]string{
 	"SHIP TO":                "الشحن إلى",
 	"BANK DETAILS":           "تفاصيل البنك",
 	"PAYMENT QR CODE":        "رمز الدفع",
+	"E-INVOICE QR CODE":      "رمز الفاتورة الإلكترونية",
 	"TERMS AND CONDITIONS":   "الشروط والأحكام",
 	"LOYALTY POINTS":         "نقاط الولاء",
 	"LOYALTY CASHBACK":       "الاسترداد النقدي",

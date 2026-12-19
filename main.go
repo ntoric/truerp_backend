@@ -68,6 +68,7 @@ func main() {
 	// report PDF to configured recipients at the configured time each day.
 	controllers.StartDailyReportEmailScheduler()
 	controllers.StartPartyBalanceReportEmailScheduler()
+	controllers.StartZatcaWorker()
 	controllers.StartTelegramLinkPoller()
 	// Daily cleanup of inbound webhook logs past their retention period.
 	controllers.StartWebhookLogPruner()

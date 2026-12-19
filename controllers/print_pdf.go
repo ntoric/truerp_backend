@@ -11,6 +11,7 @@ import (
 	"truerp/utils"
 
 	"github.com/go-pdf/fpdf"
+	"github.com/skip2/go-qrcode"
 )
 
 func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, ps models.PrintSettings) ([]byte, error) {
@@ -451,6 +452,21 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 		kv("Account No", string(business.AccountNumber))
 		kv("Bank", string(business.BankName))
 		leftEnd = pdf.GetY()
+	}
+	// Saudi VAT: the ZATCA e-invoice QR is mandatory, so it always prints.
+	if qr := invoiceZatcaQR(invoice); qr != "" {
+		if png, err := qrcode.Encode(qr, qrcode.Medium, 240); err == nil {
+			pdf.SetXY(leftM, leftEnd+3)
+			tx.font("B", fontSize-1)
+			pdf.SetTextColor(30, 30, 30)
+			pdf.MultiCell(colW, 5, tx.bi("E-INVOICE QR CODE"), "", "L", false)
+			if info, name := safeRegisterImage(pdf, "zatca-qr", "PNG", png); info != nil {
+				qrSize := 30.0
+				pdf.ImageOptions(name, leftM, pdf.GetY()+1, qrSize, qrSize, false, fpdf.ImageOptions{}, 0, "")
+				pdf.SetY(pdf.GetY() + qrSize + 1)
+			}
+			leftEnd = pdf.GetY()
+		}
 	}
 	if custom.Miscellaneous.ShowQRCode && business != nil && strings.TrimSpace(string(business.UPIID)) != "" {
 		pdf.SetXY(leftM, leftEnd+3)

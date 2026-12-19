@@ -188,6 +188,14 @@ GET /gst/export/*: gst.file
 GET /gst/*: gst.read gst.file
 * /gst/*: gst.file
 
+GET /zatca/settings: settings.read settings.update einvoice.manage
+PUT /zatca/settings: settings.update einvoice.manage
+POST /zatca/onboard: settings.update einvoice.manage
+POST /zatca/reset: settings.update einvoice.manage
+GET /zatca/documents: einvoice.manage gst.read
+GET /zatca/documents/:id/xml: einvoice.manage gst.read invoices.read
+POST /zatca/documents/:id/retry: einvoice.manage
+GET /zatca/invoices/:id: invoices.read invoices.print pos.use
 GET /tax/settings: open
 GET /tax/profiles: open
 POST /tax/calculate: open

@@ -10,6 +10,7 @@ import (
 	"truerp/utils"
 
 	"github.com/google/uuid"
+	"github.com/skip2/go-qrcode"
 )
 
 type invoicePDFOptions struct {
@@ -574,6 +575,13 @@ func renderInvoiceBottom(invoice models.Invoice, custom models.InvoiceTemplateCu
 		kv("Account No", string(biz.AccountNumber))
 		kv("Bank", string(biz.BankName))
 		left.WriteString(`</div>`)
+	}
+	// Saudi VAT: the ZATCA e-invoice QR is mandatory, so it always prints.
+	if qr := invoiceZatcaQR(invoice); qr != "" {
+		if png, err := qrcode.Encode(qr, qrcode.Medium, 240); err == nil {
+			left.WriteString(`<div style="margin-top:16px"><div class="sec-label">` + biHTML("E-INVOICE QR CODE", bilingual, " ") + `</div>`)
+			left.WriteString(fmt.Sprintf(`<img class="qr-img" src="data:image/png;base64,%s" alt="ZATCA e-invoice QR"/></div>`, base64.StdEncoding.EncodeToString(png)))
+		}
 	}
 	if custom.Miscellaneous.ShowQRCode && biz != nil && strings.TrimSpace(string(biz.UPIID)) != "" {
 		left.WriteString(`<div style="margin-top:16px"><div class="sec-label">` + biHTML("PAYMENT QR CODE", bilingual, " ") + `</div>`)

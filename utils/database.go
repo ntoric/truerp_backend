@@ -180,6 +180,8 @@ func allApplicationModels() []interface{} {
 		&models.TaxRule{},
 		&models.TaxRate{},
 		&models.TaxSettings{},
+		&models.ZatcaSettings{},
+		&models.ZatcaDocument{},
 		&models.Quotation{},
 		&models.QuotationItem{},
 		&models.QuotationVersion{},

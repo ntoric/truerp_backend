@@ -566,6 +566,8 @@ func CreateInvoice(c *gin.Context) {
 	queueInvoiceWhatsApp(userID, &invoice)
 	// Store-configured Telegram invoice to customer + owner alert (async).
 	queueInvoiceTelegram(userID, &invoice)
+	// Saudi VAT: stamp the e-invoice now (for its QR), submit to ZATCA async.
+	queueZatcaForInvoice(userID, invoice.ID)
 
 	c.JSON(http.StatusCreated, invoice)
 }
@@ -588,6 +590,10 @@ func UpdateInvoice(c *gin.Context) {
 	}
 	if invoice.Status == "cancelled" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "A cancelled invoice cannot be edited"})
+		return
+	}
+	if msg := zatcaLockedInvoiceError(invoice.ID); msg != "" {
+		c.JSON(http.StatusConflict, gin.H{"error": msg})
 		return
 	}
 
@@ -952,6 +958,10 @@ func DeleteInvoice(c *gin.Context) {
 	if err := utils.DB.Where("user_id = ? AND id = ?", userID, id).First(&invoice).Error; err != nil {
 		fmt.Printf("[DEBUG] DeleteInvoice - Invoice not found: %v\n", err)
 		c.JSON(http.StatusNotFound, gin.H{"error": "Invoice not found"})
+		return
+	}
+	if msg := zatcaLockedInvoiceError(invoice.ID); msg != "" {
+		c.JSON(http.StatusConflict, gin.H{"error": msg})
 		return
 	}
 

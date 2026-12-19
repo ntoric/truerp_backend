@@ -439,6 +439,8 @@ func ProcessSalesReturn(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to process sales return"})
 		return
 	}
+	// Saudi VAT: a processed return is a credit note to ZATCA.
+	queueZatcaForSalesReturn(userID, salesReturn.ID)
 
 	c.JSON(http.StatusOK, salesReturn)
 }
