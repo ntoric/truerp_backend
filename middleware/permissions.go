@@ -188,6 +188,12 @@ GET /gst/export/*: gst.file
 GET /gst/*: gst.read gst.file
 * /gst/*: gst.file
 
+GET /tax/settings: open
+GET /tax/profiles: open
+POST /tax/calculate: open
+GET /tax/summary: gst.read gst.file reports.read
+GET /tax/vat-return: gst.read gst.file
+PUT /tax/settings: settings.update
 GET /tax-exemptions/*: open
 GET /tax-rules/*: open
 GET /tax-rates/*: open

@@ -23,6 +23,9 @@ func GenerateReceiptPDF(c *gin.Context) {
 		return
 	}
 
+	m := moneyForUser(userID)
+	partyIDLabel, partyID := partyTaxID(m, payment.Party.GSTIN, payment.Party.TRN)
+
 	// Generate HTML for PDF
 	html := fmt.Sprintf(`
 <!DOCTYPE html>
@@ -118,7 +121,7 @@ func GenerateReceiptPDF(c *gin.Context) {
 	</div>
 
 	<div class="amount-display">
-		₹%.2f
+		%s
 	</div>
 
 	<div class="section">
@@ -127,7 +130,7 @@ func GenerateReceiptPDF(c *gin.Context) {
 			<strong>%s</strong><br>
 			%s<br>
 			%s<br>
-			GSTIN: %s
+			%s: %s
 		</div>
 	</div>
 
@@ -144,7 +147,7 @@ func GenerateReceiptPDF(c *gin.Context) {
 				<span class="info-label">Reference:</span> %s
 			</div>
 			<div class="info-item">
-				<span class="info-label">Discount:</span> ₹%.2f
+				<span class="info-label">Discount:</span> %s
 			</div>
 		</div>
 	</div>
@@ -153,10 +156,10 @@ func GenerateReceiptPDF(c *gin.Context) {
 		<div class="section-title">Summary</div>
 		<div class="info-grid">
 			<div class="info-item">
-				<span class="info-label">Amount Received:</span> ₹%.2f
+				<span class="info-label">Amount Received:</span> %s
 			</div>
 			<div class="info-item">
-				<span class="info-label">Net Amount:</span> ₹%.2f
+				<span class="info-label">Net Amount:</span> %s
 			</div>
 		</div>
 	</div>
@@ -180,17 +183,17 @@ func GenerateReceiptPDF(c *gin.Context) {
 </html>`,
 		payment.PaymentInNumber,
 		payment.PaymentInNumber,
-		payment.AmountReceived,
+		m.Text(payment.AmountReceived),
 		payment.Party.Name,
 		payment.Party.Address,
 		fmt.Sprintf("%s, %s - %s", payment.Party.City, payment.Party.State, payment.Party.Pincode),
-		payment.Party.GSTIN,
+		partyIDLabel, partyID,
 		payment.Date.Format("02-01-2006"),
 		strings.ToUpper(payment.Mode),
 		payment.Reference,
-		payment.PaymentInDiscount,
-		payment.AmountReceived,
-		payment.AmountReceived-payment.PaymentInDiscount,
+		m.Text(payment.PaymentInDiscount),
+		m.Text(payment.AmountReceived),
+		m.Text(payment.AmountReceived-payment.PaymentInDiscount),
 		func() string {
 			if payment.Notes != "" {
 				return fmt.Sprintf(`<div class="section">

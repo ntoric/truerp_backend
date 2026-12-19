@@ -337,6 +337,8 @@ func GenerateStatementPDF(c *gin.Context) {
 }
 
 func StatementPDFHTML(statement models.CustomerStatement) string {
+	m := moneyForUser(statement.UserID)
+	partyIDLabel, partyID := partyTaxID(m, statement.Party.GSTIN, statement.Party.TRN)
 	return fmt.Sprintf(`
 <!DOCTYPE html>
 <html>
@@ -452,7 +454,7 @@ func StatementPDFHTML(statement models.CustomerStatement) string {
 			<strong>%s</strong><br>
 			%s<br>
 			%s<br>
-			GSTIN: %s
+			%s: %s
 		</div>
 	</div>
 
@@ -491,23 +493,23 @@ func StatementPDFHTML(statement models.CustomerStatement) string {
 	<div class="totals">
 		<div class="total-row">
 			<span class="total-label">Opening Balance:</span>
-			<span class="total-value">₹%.2f</span>
+			<span class="total-value">%s</span>
 		</div>
 		<div class="total-row">
 			<span class="total-label">Total Invoices:</span>
-			<span class="total-value">₹%.2f</span>
+			<span class="total-value">%s</span>
 		</div>
 		<div class="total-row">
 			<span class="total-label">Total Payments:</span>
-			<span class="total-value">₹%.2f</span>
+			<span class="total-value">%s</span>
 		</div>
 		<div class="total-row">
 			<span class="total-label">Total Credits:</span>
-			<span class="total-value">₹%.2f</span>
+			<span class="total-value">%s</span>
 		</div>
 		<div class="total-row grand-total">
 			<span class="total-label">Closing Balance:</span>
-			<span class="total-value">₹%.2f</span>
+			<span class="total-value">%s</span>
 		</div>
 	</div>
 
@@ -526,7 +528,7 @@ func StatementPDFHTML(statement models.CustomerStatement) string {
 		statement.Party.Name,
 		statement.Party.Address,
 		fmt.Sprintf("%s, %s - %s", statement.Party.City, statement.Party.State, statement.Party.Pincode),
-		statement.Party.GSTIN,
+		partyIDLabel, partyID,
 		statement.FromDate.Format("02-01-2006"),
 		statement.ToDate.Format("02-01-2006"),
 		func() string {
@@ -543,7 +545,7 @@ func StatementPDFHTML(statement models.CustomerStatement) string {
 					<td>%s</td>
 					<td class="debit">%s</td>
 					<td class="credit">%s</td>
-					<td>₹%.2f</td>
+					<td>%s</td>
 				</tr>`,
 					overdueClass,
 					tx.Date.Format("02-01-2006"),
@@ -552,26 +554,26 @@ func StatementPDFHTML(statement models.CustomerStatement) string {
 					tx.Description,
 					func() string {
 						if tx.Debit > 0 {
-							return fmt.Sprintf("₹%.2f", tx.Debit)
+							return m.Text(tx.Debit)
 						}
 						return "-"
 					}(),
 					func() string {
 						if tx.Credit > 0 {
-							return fmt.Sprintf("₹%.2f", tx.Credit)
+							return m.Text(tx.Credit)
 						}
 						return "-"
 					}(),
-					tx.Balance,
+					m.Text(tx.Balance),
 				)
 			}
 			return rows
 		}(),
-		statement.OpeningBalance,
-		statement.TotalInvoices,
-		statement.TotalPayments,
-		statement.TotalCredits,
-		statement.ClosingBalance,
+		m.Text(statement.OpeningBalance),
+		m.Text(statement.TotalInvoices),
+		m.Text(statement.TotalPayments),
+		m.Text(statement.TotalCredits),
+		m.Text(statement.ClosingBalance),
 		func() string {
 			if statement.Notes != "" {
 				return fmt.Sprintf(`<div class="section" style="margin-top: 40px;">

@@ -44,6 +44,10 @@ type SubscriptionBillingSettings struct {
 	TaxRate  float64 `json:"tax_rate"`
 	TaxLabel string  `json:"tax_label"`
 	SACCode  string  `json:"sac_code"`
+	// LUTNumber is the Letter of Undertaking (ARN) under which services billed
+	// in a foreign currency are exported without payment of IGST. Such
+	// invoices are zero-rated and print this reference.
+	LUTNumber string `json:"lut_number"`
 
 	// Invoice content.
 	InvoiceTitle       string `json:"invoice_title"` // blank = "Tax Invoice" with tax, else "Invoice"

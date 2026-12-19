@@ -49,7 +49,7 @@ func TestFormatStatementBalance(t *testing.T) {
 		-500:     "500.00 Cr",
 	}
 	for in, want := range cases {
-		if got := formatStatementBalance(in); got != want {
+		if got := formatStatementBalance(inrMoney, in); got != want {
 			t.Errorf("formatStatementBalance(%v) = %q, want %q", in, got, want)
 		}
 	}

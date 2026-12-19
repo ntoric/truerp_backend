@@ -61,7 +61,7 @@ func TestBuildPeriodReportPDF(t *testing.T) {
 		StartDate: "2026-08-16",
 		EndDate:   "2026-08-16",
 		Label:     "Daily · 2026-08-16",
-	})
+	}, inrMoney)
 	if err != nil {
 		t.Fatal(err)
 	}

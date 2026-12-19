@@ -47,7 +47,7 @@ func ExportPartiesPDF(c *gin.Context) {
 		filters = append(filters, "Type: "+partyTypeLabel(partyType))
 	}
 
-	pdfBytes, err := buildPartiesPDF(businessName, strings.Join(filters, "  |  "), parties)
+	pdfBytes, err := buildPartiesPDF(businessName, strings.Join(filters, "  |  "), parties, moneyForUser(userID))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate PDF"})
 		return
@@ -65,7 +65,7 @@ func partyTypeLabel(t string) string {
 	return "Vendor"
 }
 
-func buildPartiesPDF(businessName, filterLabel string, parties []models.Party) ([]byte, error) {
+func buildPartiesPDF(businessName, filterLabel string, parties []models.Party, m money) ([]byte, error) {
 	pdf := fpdf.New("L", "mm", "A4", "")
 	pdf.SetMargins(12, 14, 12)
 	pdf.SetAutoPageBreak(true, 14)
@@ -102,8 +102,8 @@ func buildPartiesPDF(businessName, filterLabel string, parties []models.Party) (
 	}
 	pdf.SetFont("Arial", "B", 10)
 	pdf.SetTextColor(40, 40, 40)
-	pdf.CellFormat(0, 6, fmt.Sprintf("Total parties: %d    To collect: Rs. %s    To pay: Rs. %s",
-		len(parties), formatPartyAmount(toCollect), formatPartyAmount(toPay)), "", 1, "L", false, 0, "")
+	pdf.CellFormat(0, 6, fmt.Sprintf("Total parties: %d    To collect: %s%s    To pay: %s%s",
+		len(parties), m.PDFSym(), partyAmount(m, toCollect), m.PDFSym(), partyAmount(m, toPay)), "", 1, "L", false, 0, "")
 	pdf.Ln(3)
 
 	pageW, _ := pdf.GetPageSize()
@@ -155,7 +155,7 @@ func buildPartiesPDF(businessName, filterLabel string, parties []models.Party) (
 			header()
 		}
 
-		balance := formatPartyAmount(math.Abs(p.Balance))
+		balance := partyAmount(m, math.Abs(p.Balance))
 		if p.Balance > 0 {
 			balance += " (Collect)"
 		} else if p.Balance < 0 {
@@ -171,7 +171,7 @@ func buildPartiesPDF(businessName, filterLabel string, parties []models.Party) (
 			truncatePDF(p.GSTIN, 18),
 			truncatePDF(p.City, 16),
 			truncatePDF(p.State, 16),
-			formatPartyAmount(p.CreditLimit),
+			partyAmount(m, p.CreditLimit),
 			balance,
 		}
 
@@ -205,6 +205,15 @@ func buildPartiesPDF(businessName, filterLabel string, parties []models.Party) (
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// partyAmount keeps the PDF's Indian grouping for INR (formatPartyAmount)
+// and uses the business's currency grouping otherwise.
+func partyAmount(m money, v float64) string {
+	if m.isINR() {
+		return formatPartyAmount(v)
+	}
+	return m.Grouped(v)
 }
 
 // formatPartyAmount renders money with Indian digit grouping, e.g. 12,34,567.50.

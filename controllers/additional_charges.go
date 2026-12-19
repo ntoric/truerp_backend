@@ -23,12 +23,12 @@ func additionalChargeRows(items []models.AdditionalCharge, aggregate float64) []
 
 // additionalChargeRowsHTML renders labelled charge rows for the HTML
 // document templates (invoice, quotation, purchase bill).
-func additionalChargeRowsHTML(items []models.AdditionalCharge, aggregate float64) string {
+func additionalChargeRowsHTML(items []models.AdditionalCharge, aggregate float64, m money) string {
 	var sb strings.Builder
 	for _, charge := range additionalChargeRows(items, aggregate) {
 		sb.WriteString(fmt.Sprintf(
-			`<div class="total-row"><span class="total-label">%s:</span><span class="total-value">₹%.2f</span></div>`,
-			html.EscapeString(charge.Label), charge.Amount))
+			`<div class="total-row"><span class="total-label">%s:</span><span class="total-value">%s</span></div>`,
+			html.EscapeString(charge.Label), m.Text(charge.Amount)))
 	}
 	return sb.String()
 }

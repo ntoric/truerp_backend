@@ -81,6 +81,8 @@ type productLabelData struct {
 	Category  string
 	SalePrice float64
 	MRP       float64
+	// Money is the business's currency; the zero value prints ₹ (INR).
+	Money money
 }
 
 // labelBrandForUser resolves the business name printed as the label header line.
@@ -180,7 +182,7 @@ func buildProductLabelHTML(p productLabelData, size BarcodeLabelSize, compact bo
 	}
 	mrpCell := ""
 	if mrp > 0 {
-		mrpCell = fmt.Sprintf(`<span class="product-mrp">MRP: ₹%.2f</span>`, mrp)
+		mrpCell = fmt.Sprintf(`<span class="product-mrp">%s: %s</span>`, labelMRPName(p.Money), p.Money.Text(mrp))
 	} else if !compact && p.SKU != "" {
 		mrpCell = fmt.Sprintf(`<span class="product-sku">SKU: %s</span>`, html.EscapeString(p.SKU))
 	}
@@ -193,11 +195,11 @@ func buildProductLabelHTML(p productLabelData, size BarcodeLabelSize, compact bo
 	<div class="product-name">%s</div>
 	<div class="price-row">
 		%s
-		<span class="product-price">SP: ₹%.2f</span>
+		<span class="product-price">SP: %s</span>
 	</div>
 </div>`, brandCell,
 		barcodeImageHTML(code, size.BarcodeW, size.BarcodeH, size.MetaFontPx),
-		name, mrpCell, p.SalePrice)
+		name, mrpCell, p.Money.Text(p.SalePrice))
 }
 
 // BarcodeLabelItemJSON is one printable sticker for silent ESC/POS / client rendering.
@@ -726,4 +728,13 @@ func a4LabelSheetLayoutFromBusiness(b models.Business) A4LabelSheetLayout {
 		layout.Rows = 11
 	}
 	return layout
+}
+
+// labelMRPName is "MRP" (India's maximum retail price) for INR labels and
+// "RRP" (recommended retail price) elsewhere.
+func labelMRPName(m money) string {
+	if m.isINR() {
+		return "MRP"
+	}
+	return "RRP"
 }

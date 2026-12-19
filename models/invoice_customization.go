@@ -9,7 +9,18 @@ type InvoiceTemplateCustomization struct {
 	PartyDetails   PartyDetailVisibility     `json:"party_details"`
 	ItemColumns    ItemTableColumnVisibility `json:"item_columns"`
 	Miscellaneous  InvoiceMiscVisibility     `json:"miscellaneous"`
+	// InvoiceLanguage picks the printed language: "auto" (bilingual
+	// English/Arabic for Saudi VAT invoices, English otherwise), "en", or
+	// "en_ar" (always bilingual).
+	InvoiceLanguage string `json:"invoice_language"`
 }
+
+// Invoice language choices for InvoiceTemplateCustomization.InvoiceLanguage.
+const (
+	InvoiceLanguageAuto      = "auto"
+	InvoiceLanguageEnglish   = "en"
+	InvoiceLanguageBilingual = "en_ar"
+)
 
 type InvoiceThemeSettings struct {
 	ShowPartyBalance               bool `json:"show_party_balance"`

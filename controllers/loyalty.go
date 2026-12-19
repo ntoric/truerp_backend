@@ -428,7 +428,7 @@ func SetPartyLoyaltyExclusion(c *gin.Context) {
 		desc += " — reason: " + reason
 	}
 	if party.LoyaltyPoints != 0 || party.LoyaltyCash != 0 {
-		desc += fmt.Sprintf(" (balance kept: %d points, %s cashback)", party.LoyaltyPoints, fmtRupees(party.LoyaltyCash))
+		desc += fmt.Sprintf(" (balance kept: %d points, %s cashback)", party.LoyaltyPoints, moneyForUser(party.UserID).Sym()+fmtNum(party.LoyaltyCash))
 	}
 	LogDataChangeWithDiff(c, "update", auditEntityLoyaltyExclusion, &party.ID, party.Name, desc,
 		gin.H{"loyalty_excluded": !party.LoyaltyExcluded},

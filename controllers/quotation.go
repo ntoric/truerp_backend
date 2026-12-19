@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
-	"math"
 	"net/http"
 	"strings"
 	"time"
 	"truerp/models"
+	"truerp/tax"
 	"truerp/utils"
 
 	"github.com/gin-gonic/gin"
@@ -98,6 +98,7 @@ func CreateQuotation(c *gin.Context) {
 			SACCode     string               `json:"sac_code"`
 			BatchNo     string               `json:"batch_no"`
 			ExpDate     *models.FlexibleTime `json:"exp_date"`
+			TaxCategory string               `json:"tax_category"`
 		} `json:"items" binding:"required,min=1"`
 	}
 
@@ -152,69 +153,22 @@ func CreateQuotation(c *gin.Context) {
 		Version:               1,
 	}
 
-	// Calculate totals
-	var subTotal, discountTotal, taxTotal, cgstTotal, sgstTotal, igstTotal float64
-	for _, item := range input.Items {
-		qty := item.Quantity.Float64()
-		unitPrice := item.UnitPrice.Float64()
-		discount := item.Discount.Float64()
-		// Billing is tax-free: the item tax rate is ignored.
-		taxRate := 0.0
-
-		itemTotal := qty * unitPrice
-		itemDiscount := itemTotal * (discount / 100)
-		taxableAmount := itemTotal - itemDiscount
-		itemTax := taxableAmount * (taxRate / 100)
-
-		var cgst, sgst, igst float64
-		if input.IsInterState {
-			igst = itemTax
-		} else {
-			cgst = itemTax / 2
-			sgst = itemTax / 2
-		}
-
-		quotation.Items = append(quotation.Items, models.QuotationItem{
-			ID:          uuid.New(),
-			ProductID:   item.ProductID,
-			Description: item.Description,
-			Quantity:    qty,
-			Unit:        item.Unit,
-			UnitPrice:   unitPrice,
-			Discount:    discount,
-			TaxRate:     taxRate,
-			CGST:        cgst,
-			SGST:        sgst,
-			IGST:        igst,
-			Total:       taxableAmount + cgst + sgst + igst,
-			HSNCode:     item.HSNCode,
-			SACCode:     item.SACCode,
-			BatchNo:     strings.TrimSpace(item.BatchNo),
-			ExpDate:     item.ExpDate.Ptr(),
-		})
-
-		subTotal += itemTotal
-		discountTotal += itemDiscount
-		taxTotal += itemTax
-		cgstTotal += cgst
-		sgstTotal += sgst
-		igstTotal += igst
+	// Calculate totals under the business's tax regime (tax-free by default).
+	salesTx, err := resolveSalesTax(userID, party, input.PlaceOfSupply, input.IsInterState, input.ReverseCharge, "")
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
 	}
-
-	total := subTotal - discountTotal + cgstTotal + sgstTotal + igstTotal - input.QuotationDiscount + input.AdditionalCharges
-	roundedTotal := math.Round(total*100) / 100
-	roundOff := roundedTotal - total
-
-	quotation.SubTotal = subTotal
-	quotation.DiscountTotal = discountTotal
-	quotation.QuotationDiscount = input.QuotationDiscount
-	quotation.AdditionalCharges = input.AdditionalCharges
-	quotation.TaxTotal = taxTotal
-	quotation.CGSTTotal = cgstTotal
-	quotation.SGSTTotal = sgstTotal
-	quotation.IGSTTotal = igstTotal
-	quotation.RoundOff = roundOff
-	quotation.TotalAmount = roundedTotal
+	quotation.TaxRegime = salesTx.Regime
+	quotation.Currency = salesTx.Currency
+	quotation.PlaceOfSupply = salesTx.PlaceOfSupply
+	quotation.IsInterState = salesTx.Ctx.InterState
+	lines := make([]quotationLine, 0, len(input.Items))
+	for _, item := range input.Items {
+		lines = append(lines, quotationLine{item.ProductID, item.Description, item.Unit, item.HSNCode, item.SACCode, item.BatchNo, item.ExpDate.Ptr(), item.TaxCategory,
+			tax.Line{Quantity: item.Quantity.Float64(), UnitPrice: item.UnitPrice.Float64(), DiscountPct: item.Discount.Float64(), TaxRate: item.TaxRate.Float64()}})
+	}
+	applyQuotationTax(userID, &quotation, salesTx, lines)
 
 	if err := utils.DB.Create(&quotation).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create quotation"})
@@ -303,6 +257,7 @@ func UpdateQuotation(c *gin.Context) {
 			SACCode     string               `json:"sac_code"`
 			BatchNo     string               `json:"batch_no"`
 			ExpDate     *models.FlexibleTime `json:"exp_date"`
+			TaxCategory string               `json:"tax_category"`
 		} `json:"items"`
 		ChangeReason string `json:"change_reason"`
 	}
@@ -354,67 +309,20 @@ func UpdateQuotation(c *gin.Context) {
 		// Delete existing items
 		utils.DB.Where("quotation_id = ?", quotation.ID).Delete(&models.QuotationItem{})
 
-		var subTotal, discountTotal, taxTotal, cgstTotal, sgstTotal, igstTotal float64
-		for _, item := range input.Items {
-			qty := item.Quantity.Float64()
-			unitPrice := item.UnitPrice.Float64()
-			discount := item.Discount.Float64()
-			// Billing is tax-free: the item tax rate is ignored.
-			taxRate := 0.0
-
-			itemTotal := qty * unitPrice
-			itemDiscount := itemTotal * (discount / 100)
-			taxableAmount := itemTotal - itemDiscount
-			itemTax := taxableAmount * (taxRate / 100)
-
-			var cgst, sgst, igst float64
-			if quotation.IsInterState {
-				igst = itemTax
-			} else {
-				cgst = itemTax / 2
-				sgst = itemTax / 2
-			}
-
-			quotation.Items = append(quotation.Items, models.QuotationItem{
-				ID:          uuid.New(),
-				QuotationID: quotation.ID,
-				ProductID:   item.ProductID,
-				Description: item.Description,
-				Quantity:    qty,
-				Unit:        item.Unit,
-				UnitPrice:   unitPrice,
-				Discount:    discount,
-				TaxRate:     taxRate,
-				CGST:        cgst,
-				SGST:        sgst,
-				IGST:        igst,
-				Total:       taxableAmount + cgst + sgst + igst,
-				HSNCode:     item.HSNCode,
-				SACCode:     item.SACCode,
-				BatchNo:     strings.TrimSpace(item.BatchNo),
-				ExpDate:     item.ExpDate.Ptr(),
-			})
-
-			subTotal += itemTotal
-			discountTotal += itemDiscount
-			taxTotal += itemTax
-			cgstTotal += cgst
-			sgstTotal += sgst
-			igstTotal += igst
+		var qParty models.Party
+		utils.DB.Where("user_id = ? AND id = ?", userID, quotation.PartyID).First(&qParty)
+		salesTx, err := resolveSalesTaxFor(userID, quotation.TaxRegime, qParty, quotation.PlaceOfSupply, quotation.IsInterState, quotation.ReverseCharge, "")
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
 		}
-
-		total := subTotal - discountTotal + cgstTotal + sgstTotal + igstTotal - quotation.QuotationDiscount + quotation.AdditionalCharges
-		roundedTotal := math.Round(total*100) / 100
-		roundOff := roundedTotal - total
-
-		quotation.SubTotal = subTotal
-		quotation.DiscountTotal = discountTotal
-		quotation.TaxTotal = taxTotal
-		quotation.CGSTTotal = cgstTotal
-		quotation.SGSTTotal = sgstTotal
-		quotation.IGSTTotal = igstTotal
-		quotation.RoundOff = roundOff
-		quotation.TotalAmount = roundedTotal
+		quotation.Items = nil
+		lines := make([]quotationLine, 0, len(input.Items))
+		for _, item := range input.Items {
+			lines = append(lines, quotationLine{item.ProductID, item.Description, item.Unit, item.HSNCode, item.SACCode, item.BatchNo, item.ExpDate.Ptr(), item.TaxCategory,
+				tax.Line{Quantity: item.Quantity.Float64(), UnitPrice: item.UnitPrice.Float64(), DiscountPct: item.Discount.Float64(), TaxRate: item.TaxRate.Float64()}})
+		}
+		applyQuotationTax(userID, &quotation, salesTx, lines)
 	}
 
 	quotation.Version += 1
@@ -666,6 +574,8 @@ func ConvertToInvoice(c *gin.Context) {
 		IsInterState:          quotation.IsInterState,
 		PlaceOfSupply:         quotation.PlaceOfSupply,
 		ReverseCharge:         quotation.ReverseCharge,
+		TaxRegime:             quotation.TaxRegime,
+		Currency:              quotation.Currency,
 		Signature:             quotation.Signature,
 	}
 
@@ -683,6 +593,8 @@ func ConvertToInvoice(c *gin.Context) {
 			CGST:        qItem.CGST,
 			SGST:        qItem.SGST,
 			IGST:        qItem.IGST,
+			TaxAmount:   qItem.TaxAmount,
+			TaxCategory: qItem.TaxCategory,
 			Total:       qItem.Total,
 			HSNCode:     qItem.HSNCode,
 			SACCode:     qItem.SACCode,
@@ -793,10 +705,10 @@ func SendQuotation(c *gin.Context) {
 	subject := fmt.Sprintf("Quotation %s from %s", quotation.QuotationNumber, party.Name)
 	body := fmt.Sprintf(`<p>Hello %s,</p>
 <p>Please find your quotation <strong>%s</strong> below.</p>
-<p>Total amount: ₹%.2f</p>
+<p>Total amount: %s</p>
 <p>Notes: %s</p>
 <p>Terms: %s</p>
-<p>Thank you for your business.</p>`, party.Name, quotation.QuotationNumber, quotation.TotalAmount, quotation.Notes, quotation.Terms)
+<p>Thank you for your business.</p>`, party.Name, quotation.QuotationNumber, moneyForDoc(quotation.Currency, userID).Text(quotation.TotalAmount), quotation.Notes, quotation.Terms)
 
 	if err := utils.SendEmailForUser(userID, party.Email, subject, body); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Failed to send quotation email: %v", err)})
@@ -876,6 +788,7 @@ func GenerateQuotationPDF(c *gin.Context) {
 	}
 
 	esc := html.EscapeString
+	m := moneyForDoc(quotation.Currency, userID)
 
 	// Generate HTML for PDF
 	htmlDoc := fmt.Sprintf(`
@@ -1012,24 +925,24 @@ func GenerateQuotationPDF(c *gin.Context) {
 	<div class="totals">
 		<div class="total-row">
 			<span class="total-label">Sub Total:</span>
-			<span class="total-value">₹%.2f</span>
+			<span class="total-value">%s</span>
 		</div>
 		<div class="total-row">
 			<span class="total-label">Discount:</span>
-			<span class="total-value">-₹%.2f</span>
+			<span class="total-value">-%s</span>
 		</div>
 		<div class="total-row">
 			<span class="total-label">Tax Total:</span>
-			<span class="total-value">₹%.2f</span>
+			<span class="total-value">%s</span>
 		</div>
 		%s
 		<div class="total-row">
 			<span class="total-label">Round Off:</span>
-			<span class="total-value">₹%.2f</span>
+			<span class="total-value">%s</span>
 		</div>
 		<div class="total-row grand-total">
 			<span class="total-label">Grand Total:</span>
-			<span class="total-value">₹%.2f</span>
+			<span class="total-value">%s</span>
 		</div>
 	</div>
 
@@ -1059,20 +972,20 @@ func GenerateQuotationPDF(c *gin.Context) {
 				rows += fmt.Sprintf(`<tr>
 					<td>%s</td>
 					<td>%.2f %s</td>
-					<td>₹%.2f</td>
+					<td>%s</td>
 					<td>%.2f%%</td>
 					<td>%.2f%%</td>
-					<td>₹%.2f</td>
-				</tr>`, esc(item.Description), item.Quantity, esc(item.Unit), item.UnitPrice, item.Discount, item.TaxRate, item.Total)
+					<td>%s</td>
+				</tr>`, esc(item.Description), item.Quantity, esc(item.Unit), m.Text(item.UnitPrice), item.Discount, item.TaxRate, m.Text(item.Total))
 			}
 			return rows
 		}(),
-		quotation.SubTotal,
-		quotation.DiscountTotal+quotation.QuotationDiscount,
-		quotation.TaxTotal,
-		additionalChargeRowsHTML(quotation.AdditionalChargeItems, quotation.AdditionalCharges),
-		quotation.RoundOff,
-		quotation.TotalAmount,
+		m.Text(quotation.SubTotal),
+		m.Text(quotation.DiscountTotal+quotation.QuotationDiscount),
+		m.Text(quotation.TaxTotal),
+		additionalChargeRowsHTML(quotation.AdditionalChargeItems, quotation.AdditionalCharges, m),
+		m.Text(quotation.RoundOff),
+		m.Text(quotation.TotalAmount),
 		esc(quotation.Terms),
 		func() string {
 			if quotation.Notes != "" {

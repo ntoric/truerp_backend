@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 	"truerp/models"
+	"truerp/tax"
 	"truerp/utils"
 
 	"github.com/gin-gonic/gin"
@@ -1022,10 +1023,21 @@ func CreateB2BOrderEstimate(c *gin.Context) {
 		})
 		subTotal += it.Total
 	}
-	// Billing is tax-free across the app (see CreateQuotation), so the
-	// estimate total is the plain line sum.
+	// Under the default regime billing is tax-free, so the estimate total is
+	// the plain line sum; GST/VAT businesses tax the estimate with the engine.
 	quotation.SubTotal = roundMoney(subTotal)
 	quotation.TotalAmount = roundMoney(subTotal)
+	if salesTx, taxErr := resolveSalesTax(userID, party, "", false, false, ""); taxErr != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": taxErr.Error()})
+		return
+	} else if salesTx.Regime != "none" {
+		lines := make([]quotationLine, 0, len(order.Items))
+		for _, it := range order.Items {
+			lines = append(lines, quotationLine{ProductID: it.ProductID, Description: it.Name, Unit: it.Unit, HSNCode: it.HSNCode,
+				Line: tax.Line{Quantity: it.Quantity, UnitPrice: it.UnitPrice}})
+		}
+		applyQuotationTax(userID, &quotation, salesTx, lines)
+	}
 
 	err := utils.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&quotation).Error; err != nil {

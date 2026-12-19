@@ -36,6 +36,7 @@ var (
 // Balances are shown Dr (party owes the business) or Cr (advance / business
 // owes the party).
 func buildPartyStatementPDF(ledger *PartyLedger, business *models.Business, loc *time.Location) ([]byte, error) {
+	m := moneyForUser(ledger.Party.UserID)
 	if loc == nil {
 		loc = time.Local
 	}
@@ -291,7 +292,7 @@ func buildPartyStatementPDF(ledger *PartyLedger, business *models.Business, loc 
 	pdf.SetX(margin + 6)
 	pdf.SetFont("Arial", "B", 19)
 	setText(sideColor)
-	pdf.CellFormat(heroLeftW, 10, txt("Rs. "+statementBalanceText(closing)), "", 2, "L", false, 0, "")
+	pdf.CellFormat(heroLeftW, 10, txt(m.PDFSym()+statementBalanceText(m, closing)), "", 2, "L", false, 0, "")
 	pdf.SetX(margin + 6)
 	pdf.SetFont("Arial", "", 7.5)
 	setText(stMuted)
@@ -309,15 +310,15 @@ func buildPartyStatementPDF(ledger *PartyLedger, business *models.Business, loc 
 	hasOther := math.Abs(other) >= 0.005
 	signed := func(v float64) string {
 		if v < 0 {
-			return "- " + formatINRAmount(-v)
+			return "- " + m.Grouped(-v)
 		}
-		return "+ " + formatINRAmount(v)
+		return "+ " + m.Grouped(v)
 	}
 
 	metrics := [][2]string{
-		{"Previous Balance", statementBalanceText(opening)},
-		{docLabel, formatINRAmount(docTotal)},
-		{moneyLabel, formatINRAmount(moneyTotal)},
+		{"Previous Balance", statementBalanceText(m, opening)},
+		{docLabel, m.Grouped(docTotal)},
+		{moneyLabel, m.Grouped(moneyTotal)},
 	}
 	if hasOther {
 		metrics = append(metrics, [2]string{"Adjustments", signed(other)})
@@ -425,7 +426,7 @@ func buildPartyStatementPDF(ledger *PartyLedger, business *models.Business, loc 
 				label, when = "Closing Balance", statementDisplayDate(ledger.ToDate)
 			}
 			colors[1], colors[2] = stInk, stNavy
-			drawRow([]string{"", when, label, "", "", "", statementBalanceText(e.Balance)}, stSpecialBg, colors, true)
+			drawRow([]string{"", when, label, "", "", "", statementBalanceText(m, e.Balance)}, stSpecialBg, colors, true)
 			continue
 		}
 		n++
@@ -438,9 +439,9 @@ func buildPartyStatementPDF(ledger *PartyLedger, business *models.Business, loc 
 			statementDisplayDate(e.Date),
 			statementParticulars(e),
 			truncatePDF(e.RefNumber, 18),
-			amountOrDash(e.Debit),
-			amountOrDash(e.Credit),
-			statementBalanceText(e.Balance),
+			amountOrDash(m, e.Debit),
+			amountOrDash(m, e.Credit),
+			statementBalanceText(m, e.Balance),
 		}
 		if cells[4] == "-" {
 			colors[4] = stMuted
@@ -480,9 +481,9 @@ func buildPartyStatementPDF(ledger *PartyLedger, business *models.Business, loc 
 		s string
 		c [3]int
 	}{
-		{formatINRAmount(ledger.TotalDebit), statementDebitText},
-		{formatINRAmount(ledger.TotalCredit), statementCreditText},
-		{statementBalanceText(ledger.ClosingBalance), statementSideColor(ledger.ClosingBalance)},
+		{m.Grouped(ledger.TotalDebit), statementDebitText},
+		{m.Grouped(ledger.TotalCredit), statementCreditText},
+		{statementBalanceText(m, ledger.ClosingBalance), statementSideColor(ledger.ClosingBalance)},
 	} {
 		setText(v.c)
 		pdf.SetXY(x+pad, ty)
@@ -501,9 +502,9 @@ func buildPartyStatementPDF(ledger *PartyLedger, business *models.Business, loc 
 		color        [3]int
 	}
 	summary := []kv{
-		{"Opening balance", statementBalanceText(opening), statementSideColor(opening)},
-		{"Add: " + docLabel, formatINRAmount(docTotal), stInk},
-		{"Less: " + moneyLabel, formatINRAmount(moneyTotal), stInk},
+		{"Opening balance", statementBalanceText(m, opening), statementSideColor(opening)},
+		{"Add: " + docLabel, m.Grouped(docTotal), stInk},
+		{"Less: " + moneyLabel, m.Grouped(moneyTotal), stInk},
 	}
 	if hasOther {
 		summary = append(summary, kv{"Returns & adjustments", signed(other), stInk})
@@ -560,7 +561,7 @@ func buildPartyStatementPDF(ledger *PartyLedger, business *models.Business, loc 
 	pdf.CellFormat((sumW-10)*0.5, 7, "Closing balance", "", 0, "L", false, 0, "")
 	pdf.SetFont("Arial", "B", 11)
 	setText(sideColor)
-	pdf.CellFormat((sumW-10)*0.5, 7, txt("Rs. "+statementBalanceText(closing)), "", 2, "R", false, 0, "")
+	pdf.CellFormat((sumW-10)*0.5, 7, txt(m.PDFSym()+statementBalanceText(m, closing)), "", 2, "R", false, 0, "")
 
 	leftBlockW := usable - sumW - gap
 	if len(bank) > 0 && !isVendor {
@@ -658,14 +659,14 @@ func statementSideColor(v float64) [3]int {
 }
 
 // statementBalanceText renders a running balance with its Dr/Cr side.
-func statementBalanceText(v float64) string {
+func statementBalanceText(m money, v float64) string {
 	switch {
 	case v > 0.005:
-		return formatINRAmount(v) + " Dr"
+		return m.Grouped(v) + " Dr"
 	case v < -0.005:
-		return formatINRAmount(-v) + " Cr"
+		return m.Grouped(-v) + " Cr"
 	}
-	return "0.00"
+	return m.Num(0)
 }
 
 func statementParticulars(e PartyLedgerEntry) string {
@@ -696,9 +697,9 @@ func statementModeLabel(mode string) string {
 	return strings.ToUpper(mode[:1]) + mode[1:]
 }
 
-func amountOrDash(v float64) string {
+func amountOrDash(m money, v float64) string {
 	if v > 0.005 {
-		return formatINRAmount(v)
+		return m.Grouped(v)
 	}
 	return "-"
 }

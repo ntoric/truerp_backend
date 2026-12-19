@@ -511,6 +511,19 @@ func SetupRoutes(r *gin.Engine) {
 		taxRules.DELETE("/:id", controllers.DeleteTaxRule)
 	}
 
+	// Tax module: regime settings (none / GST / VAT), document tax preview
+	// and regime-aware returns.
+	taxGroup := r.Group("/api/v1/tax")
+	taxGroup.Use(middleware.AuthRequired())
+	{
+		taxGroup.GET("/settings", controllers.GetTaxSettings)
+		taxGroup.PUT("/settings", controllers.UpdateTaxSettings)
+		taxGroup.GET("/profiles", controllers.GetTaxProfiles)
+		taxGroup.POST("/calculate", controllers.CalculateDocumentTax)
+		taxGroup.GET("/summary", controllers.GetTaxSummary)
+		taxGroup.GET("/vat-return", controllers.GetVATReturn)
+	}
+
 	// Tax Rate routes
 	taxRates := r.Group("/api/v1/tax-rates")
 	taxRates.Use(middleware.AuthRequired())

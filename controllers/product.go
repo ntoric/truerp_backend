@@ -11,6 +11,7 @@ import (
 	"time"
 	"truerp/models"
 	"truerp/services"
+	"truerp/tax"
 	"truerp/utils"
 
 	"github.com/gin-gonic/gin"
@@ -602,6 +603,7 @@ func UpdateProduct(c *gin.Context) {
 	// tax_rate can legitimately be 0 (exempt / zero-rated goods)
 	updates["tax_rate"] = input.Product.TaxRate
 	updates["gst_enabled"] = input.Product.GstEnabled
+	updates["tax_category"] = tax.NormalizeCategory(input.Product.TaxCategory)
 	if input.Product.ItemType != "" {
 		updates["item_type"] = input.Product.ItemType
 	}
@@ -972,6 +974,7 @@ func PrintProductLabel(c *gin.Context) {
 		Category:  product.Category,
 		SalePrice: product.SalePrice,
 		MRP:       product.MRP,
+		Money:     moneyForUser(userID),
 	}
 	format := strings.ToLower(strings.TrimSpace(input.Format))
 	if format == "" {
@@ -1125,6 +1128,7 @@ func PrintProductLabels(c *gin.Context) {
 	labelSize := getBarcodeLabelSize(labelSizeKey)
 	compact := labelSizeKey == "1inch" || labelSizeKey == "1.5inch"
 
+	labelMoney := moneyForUser(userID)
 	type labelJob struct {
 		data productLabelData
 		qty  int
@@ -1147,6 +1151,7 @@ func PrintProductLabels(c *gin.Context) {
 				Category:  p.Category,
 				SalePrice: p.SalePrice,
 				MRP:       p.MRP,
+				Money:     labelMoney,
 			},
 			qty: q,
 		})

@@ -51,15 +51,15 @@ func TestSubInvoiceTaxSplit(t *testing.T) {
 	s.TaxRate, s.StateCode = 18, "29"
 	cy := models.SubscriptionCycle{Amount: 1180, AmountPaid: 500}
 
-	intra := computeSubInvoiceTotals(s, models.Store{StateCode: "29"}, cy)
+	intra := computeSubInvoiceTotals(s, models.Store{StateCode: "29"}, cy, "INR")
 	if !intra.IntraState || intra.Taxable != 1000 || intra.CGST != 90 || intra.SGST != 90 || intra.Balance != 680 {
 		t.Fatalf("intra-state: %+v", intra)
 	}
-	inter := computeSubInvoiceTotals(s, models.Store{StateCode: "27"}, cy)
+	inter := computeSubInvoiceTotals(s, models.Store{StateCode: "27"}, cy, "INR")
 	if inter.IntraState || inter.IGST != 180 || inter.CGST != 0 {
 		t.Fatalf("inter-state: %+v", inter)
 	}
-	free := computeSubInvoiceTotals(s, models.Store{}, models.SubscriptionCycle{Amount: 0, WaivedAmount: 1180, Complimentary: true})
+	free := computeSubInvoiceTotals(s, models.Store{}, models.SubscriptionCycle{Amount: 0, WaivedAmount: 1180, Complimentary: true}, "INR")
 	if free.Total != 0 || free.Discount != 1180 || free.Gross != 1180 || free.IGST != 0 {
 		t.Fatalf("complimentary: %+v", free)
 	}

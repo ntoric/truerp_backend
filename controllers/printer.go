@@ -478,6 +478,7 @@ func buildBarcodePreviewHTML(userID uuid.UUID, mode string, labelSizeKey string)
 		Category:  "General",
 		SalePrice: 199,
 		MRP:       249,
+		Money:     moneyForUser(userID),
 	}
 
 	if mode == "label" {
@@ -818,7 +819,21 @@ func prepareInvoiceData(invoice models.Invoice, business models.Business, printS
 	sepStrong := thermalSep(cols, '=')
 	sepWeak := thermalSep(cols, '-')
 
-	header := buildThermalBusinessHeader(business, cols, "BILL OF SUPPLY")
+	// Tax-free receipts stay bills of supply; GST/VAT-charging ones print as
+	// tax invoices with the regime's registration number.
+	tv := invoiceTaxViewFor(invoice, &business)
+	title := "BILL OF SUPPLY"
+	headerBiz := business
+	if tv.Regime != "none" && invoice.TaxRegime != "" {
+		title = invoiceDocumentTitleFor(invoice)
+	}
+	if tv.IsVAT {
+		headerBiz.GSTIN = ""
+	}
+	header := buildThermalBusinessHeader(headerBiz, cols, title)
+	if tv.IsVAT && tv.SellerID != "" {
+		header += "\n@C@" + truncateString(tv.SellerIDLabel+": "+tv.SellerID, cols)
+	}
 
 	docInfo := formatLabelValue("Invoice", invoice.InvoiceNumber, cols)
 	docInfo += "\n" + formatLabelValue("Date", invoice.Date.Format("02-01-2006"), cols)
@@ -835,8 +850,12 @@ func prepareInvoiceData(invoice models.Invoice, business models.Business, printS
 	if invoice.Party.Phone != "" {
 		partyInfo += "\n" + truncateString("Ph: "+invoice.Party.Phone, cols)
 	}
-	if invoice.Party.GSTIN != "" {
-		partyInfo += "\n" + truncateString("GSTIN: "+invoice.Party.GSTIN, cols)
+	if id := tv.partyID(invoice.Party); id != "" {
+		label := "GSTIN"
+		if tv.IsVAT {
+			label = tv.PartyIDLabel
+		}
+		partyInfo += "\n" + truncateString(label+": "+id, cols)
 	}
 
 	items := make([]ItemTemplateData, len(invoice.Items))
@@ -873,7 +892,9 @@ func prepareInvoiceData(invoice models.Invoice, business models.Business, printS
 	if invoice.InvoiceDiscount > 0 {
 		totalLines = append(totalLines, formatLabelValue("Inv Disc", fmt.Sprintf("-%.2f", invoice.InvoiceDiscount), cols))
 	}
-	if invoice.IsInterState {
+	if tv.IsVAT {
+		totalLines = append(totalLines, formatLabelValue(tv.TaxLabel+vatRateSuffix(invoice), tv.num(invoice.TaxTotal), cols))
+	} else if invoice.IsInterState {
 		totalLines = append(totalLines, formatLabelValue("IGST", fmt.Sprintf("%.2f", invoice.IGSTTotal), cols))
 	} else {
 		if invoice.CGSTTotal > 0 {
@@ -897,7 +918,11 @@ func prepareInvoiceData(invoice models.Invoice, business models.Business, printS
 		totalLines = append(totalLines, formatLabelValue("Round Off", roundOffLabel, cols))
 	}
 	totalLines = append(totalLines, sepWeak)
-	totalLines = append(totalLines, formatLabelValue("TOTAL", fmt.Sprintf("%.2f", invoice.TotalAmount), cols))
+	if tv.IsVAT {
+		totalLines = append(totalLines, formatLabelValue("TOTAL "+tv.Currency, tv.num(invoice.TotalAmount), cols))
+	} else {
+		totalLines = append(totalLines, formatLabelValue("TOTAL", fmt.Sprintf("%.2f", invoice.TotalAmount), cols))
+	}
 	attachInvoicePaymentSplits(utils.DB, &invoice)
 	if label := formatPaymentSplitsLabel(invoice.PaymentSplits, invoice.PaymentMode); label != "" {
 		totalLines = append(totalLines, formatLabelValue("Payment", label, cols))

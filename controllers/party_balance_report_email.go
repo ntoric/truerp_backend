@@ -144,6 +144,7 @@ func sendPartyBalanceReportEmail(settings models.PartyBalanceReportEmailSettings
 	}
 
 	report, err := loadPartyBalanceReport(settings.UserID, date, settings.PartyType, "")
+	cur := moneyForUser(settings.UserID)
 	if err != nil {
 		return 0, fmt.Errorf("failed to load party balance report: %w", err)
 	}
@@ -172,8 +173,8 @@ Closing — receivable: %s, payable: %s</p>
 <p>This report was generated and sent automatically by TruERP.</p>
 <p>— TruERP by Gooseroot</p>`,
 		dateLabel, len(report.Lines),
-		fmtINR(report.OpeningReceivable), fmtINR(report.OpeningPayable),
-		fmtINR(report.ClosingReceivable), fmtINR(report.ClosingPayable))
+		fmtMoney(cur, report.OpeningReceivable), fmtMoney(cur, report.OpeningPayable),
+		fmtMoney(cur, report.ClosingReceivable), fmtMoney(cur, report.ClosingPayable))
 
 	attachment := utils.PDFAttachment{Filename: fmt.Sprintf("party_balance_report_%s.pdf", date), Content: pdfBytes}
 
@@ -196,7 +197,7 @@ Closing — receivable: %s, payable: %s</p>
 		}
 		caption := fmt.Sprintf("📒 <b>%s</b>\n%d parties with an outstanding balance\nClosing — receivable: %s, payable: %s",
 			html.EscapeString(subject), len(report.Lines),
-			html.EscapeString(fmtINR(report.ClosingReceivable)), html.EscapeString(fmtINR(report.ClosingPayable)))
+			html.EscapeString(fmtMoney(cur, report.ClosingReceivable)), html.EscapeString(fmtMoney(cur, report.ClosingPayable)))
 		n, tgErr := sendTelegramOwnerDocument(settings.UserID, telegramKindPartyBalance, subject, trigger, attachment.Filename, pdfBytes, caption)
 		sentCount += n
 		if tgErr != nil {

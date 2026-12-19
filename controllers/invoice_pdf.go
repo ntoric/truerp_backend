@@ -104,8 +104,10 @@ func InvoicePDFHTMLWithOptions(invoice models.Invoice, opts invoicePDFOptions) s
 	biz := opts.Business
 
 	pageRule, fontSize, bodyPadding := documentPageCSS(printSettings)
-	docTitle := invoiceDocumentTitle(invoice.InvoiceType)
+	docTitle := invoiceDocumentTitleFor(invoice)
 	isTaxInvoice := docTitle == "TAX INVOICE"
+	tv := invoiceTaxViewFor(invoice, biz)
+	bilingual := invoiceIsBilingual(custom, tv)
 
 	// --- document head: doc type + ORIGINAL FOR RECIPIENT -------------------
 	headRight := ""
@@ -114,9 +116,9 @@ func InvoicePDFHTMLWithOptions(invoice models.Invoice, opts invoicePDFOptions) s
 			html.EscapeString(biz.LogoURL), logoImgStyle(biz.LogoAspectRatio))
 	}
 	docHead := fmt.Sprintf(`<div class="doc-head">
-		<div><span class="doc-title">%s</span><span class="orig-box">ORIGINAL FOR RECIPIENT</span></div>
+		<div><span class="doc-title">%s</span><span class="orig-box">%s</span></div>
 		<div>%s</div>
-	</div>`, docTitle, headRight)
+	</div>`, biHTML(docTitle, bilingual, " "), biHTML("ORIGINAL FOR RECIPIENT", bilingual, " "), headRight)
 
 	compositionHTML := ""
 	if docTitle == "BILL OF SUPPLY" && custom.InvoiceDetails.ShowCompositionDeclaration {
@@ -139,20 +141,20 @@ func InvoicePDFHTMLWithOptions(invoice models.Invoice, opts invoicePDFOptions) s
 			lines = append(lines, "<div>"+html.EscapeString(strings.Join(addrParts, ", "))+"</div>")
 		}
 		var idRow []string
-		if biz.GSTIN != "" {
-			idRow = append(idRow, "GSTIN: "+biz.GSTIN)
+		if tv.SellerID != "" {
+			idRow = append(idRow, biHTML(tv.SellerIDLabel, bilingual, " ")+": "+html.EscapeString(tv.SellerID))
 		}
-		if pan := sellerPAN(biz); pan != "" {
-			idRow = append(idRow, "PAN Number: "+pan)
+		if pan := sellerPAN(biz); pan != "" && !tv.IsVAT {
+			idRow = append(idRow, "PAN Number: "+html.EscapeString(pan))
 		}
 		if len(idRow) > 0 {
-			lines = append(lines, "<div>"+html.EscapeString(strings.Join(idRow, "    "))+"</div>")
+			lines = append(lines, "<div>"+strings.Join(idRow, "&nbsp;&nbsp;&nbsp;&nbsp;")+"</div>")
 		}
 		if biz.Email != "" {
-			lines = append(lines, "<div>Email: "+html.EscapeString(biz.Email)+"</div>")
+			lines = append(lines, "<div>"+biHTML("Email", bilingual, " ")+": "+html.EscapeString(biz.Email)+"</div>")
 		}
 		if biz.Phone != "" {
-			lines = append(lines, "<div>MOBILE : "+html.EscapeString(biz.Phone)+"</div>")
+			lines = append(lines, "<div>"+biHTML("MOBILE", bilingual, " ")+": "+html.EscapeString(biz.Phone)+"</div>")
 		}
 		sellerHTML = fmt.Sprintf(`<div class="seller"><div class="seller-logo">%s</div><div class="seller-info">%s</div></div>`,
 			logoImgTag(biz, printSettings.PrintHeader && settings.ShowLogo), strings.Join(lines, ""))
@@ -161,10 +163,10 @@ func InvoicePDFHTMLWithOptions(invoice models.Invoice, opts invoicePDFOptions) s
 	// --- invoice number / date band -----------------------------------------
 	var bandCells []string
 	if custom.InvoiceDetails.ShowInvoiceNumber {
-		bandCells = append(bandCells, fmt.Sprintf(`<span>Invoice No.: %s</span>`, html.EscapeString(invoice.InvoiceNumber)))
+		bandCells = append(bandCells, fmt.Sprintf(`<span>%s: %s</span>`, biHTML("Invoice No.", bilingual, " "), html.EscapeString(invoice.InvoiceNumber)))
 	}
 	if custom.InvoiceDetails.ShowInvoiceDate {
-		bandCells = append(bandCells, fmt.Sprintf(`<span>Invoice Date: %s</span>`, invoice.Date.Format("02/01/2006")))
+		bandCells = append(bandCells, fmt.Sprintf(`<span>%s: %s</span>`, biHTML("Invoice Date", bilingual, " "), invoice.Date.Format("02/01/2006")))
 	}
 	bandHTML := ""
 	if len(bandCells) > 0 {
@@ -172,10 +174,10 @@ func InvoicePDFHTMLWithOptions(invoice models.Invoice, opts invoicePDFOptions) s
 	}
 
 	// --- BILL TO / SHIP TO --------------------------------------------------
-	partyHTML := renderPartyColumns(invoice, custom, isTaxInvoice)
+	partyHTML := renderPartyColumns(invoice, custom, isTaxInvoice, tv)
 
 	// --- items table --------------------------------------------------------
-	itemsTable := renderInvoiceItemsTable(invoice, custom)
+	itemsTable := renderInvoiceItemsTable(invoice, custom, tv)
 
 	// --- bottom: bank + QR + terms (left) | totals + words + sign (right) ---
 	bottomHTML := renderInvoiceBottom(invoice, custom, opts, settings)
@@ -202,7 +204,7 @@ func InvoicePDFHTMLWithOptions(invoice models.Invoice, opts invoicePDFOptions) s
 		.orig-box { border: 1.5px solid #9aa0a6; color: #555; font-size: 10px; font-weight: bold; padding: 3px 8px; margin-left: 10px; border-radius: 2px; letter-spacing: 0.04em; }
 		.seller { display: flex; gap: 18px; align-items: flex-start; margin-bottom: 20px; }
 		.seller-logo { min-width: 0; }
-		.biz-name { font-size: 21px; font-weight: bold; color: #111; margin-bottom: 5px; }
+		.seller-info .biz-name { font-size: 21px; font-weight: bold; color: #111; margin-bottom: 5px; }
 		.seller-info div { font-size: 12px; color: #222; margin: 2px 0; }
 		.inv-band { background: #ececec; border-top: 3px solid #1a1a1a; padding: 9px 12px; display: flex; justify-content: space-between; font-weight: bold; font-size: 13px; margin-bottom: 16px; }
 		.party-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-bottom: 6px; }
@@ -220,7 +222,7 @@ func InvoicePDFHTMLWithOptions(invoice models.Invoice, opts invoicePDFOptions) s
 		.bottom-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 20px; }
 		.sec-label { font-weight: bold; font-size: 12.5px; margin-bottom: 8px; letter-spacing: 0.02em; }
 		.kv-row { display: flex; font-size: 12px; color: #222; margin: 3px 0; }
-		.kv-row .k { width: 110px; flex: none; color: #444; }
+		.kv-row .k { min-width: 110px; margin-right: 10px; flex: none; color: #444; }
 		.qr-img { width: 110px; height: 110px; margin-top: 6px; }
 		.tot-row { display: flex; justify-content: flex-end; gap: 36px; font-size: 13px; margin: 4px 0; }
 		.tot-row .v { min-width: 95px; text-align: right; }
@@ -234,6 +236,9 @@ func InvoicePDFHTMLWithOptions(invoice models.Invoice, opts invoicePDFOptions) s
 		.terms-block .sec-label { margin-bottom: 4px; }
 		.cf-block { margin-top: 16px; font-size: 12px; }
 		.print-footer { margin-top: 30px; padding-top: 10px; border-top: 1px solid #ddd; font-size: 11px; color: #888; text-align: center; }
+		.ar { font-family: "Geeza Pro", "Noto Naskh Arabic", "Noto Sans Arabic", Tahoma, Arial, sans-serif; unicode-bidi: isolate; }
+		.items th .ar, .tot-row .ar { font-size: 0.88em; color: #555; font-weight: normal; }
+		.party-name, .party-line, .biz-name, .items td.l, .words, .terms-block div { unicode-bidi: plaintext; }
 		.comp-note { font-size: 14px; font-weight: bold; color: #111; text-align: center; margin: -6px 0 14px; }
 		@media print { body { margin: 0; padding: 0; } }
 	</style>
@@ -277,7 +282,8 @@ func logoImgTag(biz *models.Business, show bool) string {
 // name, billing address, GSTIN/UIN, state + code, and place of supply under
 // the bill-to column. For tax invoices the GST meta (FY, reverse charge,
 // original invoice reference) follows beneath.
-func renderPartyColumns(invoice models.Invoice, custom models.InvoiceTemplateCustomization, isTaxInvoice bool) string {
+func renderPartyColumns(invoice models.Invoice, custom models.InvoiceTemplateCustomization, isTaxInvoice bool, tv invoiceTaxView) string {
+	bilingual := invoiceIsBilingual(custom, tv)
 	var billTo []string
 	if custom.PartyDetails.ShowPartyName {
 		billTo = append(billTo, fmt.Sprintf(`<div class="party-name">%s</div>`, html.EscapeString(invoice.Party.Name)))
@@ -289,19 +295,21 @@ func renderPartyColumns(invoice models.Invoice, custom models.InvoiceTemplateCus
 		if loc := strings.Trim(strings.TrimSpace(fmt.Sprintf("%s, %s - %s", invoice.Party.City, invoice.Party.State, invoice.Party.Pincode)), ", -"); loc != "" {
 			billTo = append(billTo, fmt.Sprintf(`<div class="party-line">%s</div>`, html.EscapeString(loc)))
 		}
-		if st := stateNameAndCode(invoice.Party.State, partyStateCode(invoice.Party)); st != "" {
+		if tv.IsVAT {
+			// GCC addresses carry no Indian state code.
+		} else if st := stateNameAndCode(invoice.Party.State, partyStateCode(invoice.Party)); st != "" {
 			billTo = append(billTo, fmt.Sprintf(`<div class="party-line">State: %s</div>`, html.EscapeString(st)))
 		}
 	}
-	if custom.PartyDetails.ShowPartyGSTIN && invoice.Party.GSTIN != "" {
-		billTo = append(billTo, fmt.Sprintf(`<div class="party-line">GSTIN/UIN: %s</div>`, html.EscapeString(invoice.Party.GSTIN)))
+	if id := tv.partyID(invoice.Party); custom.PartyDetails.ShowPartyGSTIN && id != "" {
+		billTo = append(billTo, fmt.Sprintf(`<div class="party-line">%s: %s</div>`, biHTML(tv.PartyIDLabel, bilingual, " "), html.EscapeString(id)))
 	}
 	if custom.PartyDetails.ShowPartyPhone && custom.ThemeSettings.ShowPhoneOnInvoice && invoice.Party.Phone != "" {
 		billTo = append(billTo, fmt.Sprintf(`<div class="party-line">Phone: %s</div>`, html.EscapeString(invoice.Party.Phone)))
 	}
 	if custom.InvoiceDetails.ShowPlaceOfSupply {
-		if pos := placeOfSupplyText(invoice); pos != "" {
-			billTo = append(billTo, fmt.Sprintf(`<div class="party-sub">Place of Supply: %s</div>`, html.EscapeString(pos)))
+		if pos := placeOfSupplyLabel(invoice); pos != "" {
+			billTo = append(billTo, fmt.Sprintf(`<div class="party-sub">%s: %s</div>`, biHTML("Place of Supply", bilingual, " "), html.EscapeString(pos)))
 		}
 	}
 
@@ -317,27 +325,29 @@ func renderPartyColumns(invoice models.Invoice, custom models.InvoiceTemplateCus
 		shipContent = fmt.Sprintf(`<div class="party-name">%s</div>`, html.EscapeString(invoice.Party.Name))
 	}
 
-	leftCol := fmt.Sprintf(`<div><div class="party-label">BILL TO</div>%s</div>`, strings.Join(billTo, ""))
-	rightCol := fmt.Sprintf(`<div><div class="party-label">SHIP TO</div>%s</div>`, shipContent)
+	leftCol := fmt.Sprintf(`<div><div class="party-label">%s</div>%s</div>`, biHTML("BILL TO", bilingual, " "), strings.Join(billTo, ""))
+	rightCol := fmt.Sprintf(`<div><div class="party-label">%s</div>%s</div>`, biHTML("SHIP TO", bilingual, " "), shipContent)
 	out := fmt.Sprintf(`<div class="party-cols">%s%s</div>`, leftCol, rightCol)
 
 	if isTaxInvoice {
 		var meta []string
-		meta = append(meta, fmt.Sprintf("<span><strong>Financial Year:</strong> %s</span>", financialYearLabel(invoice.Date)))
+		if !tv.IsVAT {
+			meta = append(meta, fmt.Sprintf("<span><strong>Financial Year:</strong> %s</span>", financialYearLabel(invoice.Date)))
+		}
 		reverseCharge := "No"
 		if invoice.ReverseCharge {
 			reverseCharge = "Yes"
 		}
-		meta = append(meta, "<span><strong>Reverse Charge:</strong> "+reverseCharge+"</span>")
+		meta = append(meta, "<span><strong>"+biHTML("Reverse Charge", bilingual, " ")+":</strong> "+biHTML(reverseCharge, bilingual, " ")+"</span>")
 		if invoice.OriginalInvoiceNumber != "" {
 			ref := html.EscapeString(invoice.OriginalInvoiceNumber)
 			if invoice.OriginalInvoiceDate != nil {
 				ref += " dated " + invoice.OriginalInvoiceDate.Format("02/01/2006")
 			}
-			meta = append(meta, "<span><strong>Original Invoice:</strong> "+ref+"</span>")
+			meta = append(meta, "<span><strong>"+biHTML("Original Invoice", bilingual, " ")+":</strong> "+ref+"</span>")
 		}
 		if custom.InvoiceDetails.ShowDueDate && invoice.DueDate != nil {
-			meta = append(meta, fmt.Sprintf("<span><strong>Due Date:</strong> %s</span>", invoice.DueDate.Format("02/01/2006")))
+			meta = append(meta, fmt.Sprintf("<span><strong>%s:</strong> %s</span>", biHTML("Due Date", bilingual, " "), invoice.DueDate.Format("02/01/2006")))
 		}
 		out += fmt.Sprintf(`<div class="meta-row">%s</div>`, strings.Join(meta, ""))
 	}
@@ -347,7 +357,8 @@ func renderPartyColumns(invoice models.Invoice, custom models.InvoiceTemplateCus
 // renderInvoiceItemsTable renders the borderless items table. Tax-free
 // (bill-of-supply) invoices use the compact ITEMS/QTY/MRP/RATE/AMOUNT layout;
 // taxable invoices expand into the full GST column set.
-func renderInvoiceItemsTable(invoice models.Invoice, custom models.InvoiceTemplateCustomization) string {
+func renderInvoiceItemsTable(invoice models.Invoice, custom models.InvoiceTemplateCustomization, tv invoiceTaxView) string {
+	bilingual := invoiceIsBilingual(custom, tv)
 	cols := custom.ItemColumns
 	hasGST := invoiceHasGST(invoice)
 	hasCess := invoiceHasCess(invoice)
@@ -390,9 +401,11 @@ func renderInvoiceItemsTable(invoice models.Invoice, custom models.InvoiceTempla
 			headers = append(headers, col{"TAXABLE", false})
 		}
 		if cols.Tax {
-			headers = append(headers, col{"GST%", false})
+			headers = append(headers, col{tv.TaxLabel + "%", false})
 		}
-		if invoice.IsInterState {
+		if tv.IsVAT {
+			headers = append(headers, col{tv.TaxLabel, false})
+		} else if invoice.IsInterState {
 			headers = append(headers, col{"IGST", false})
 		} else {
 			headers = append(headers, col{"CGST", false}, col{"SGST", false})
@@ -414,7 +427,7 @@ func renderInvoiceItemsTable(invoice models.Invoice, custom models.InvoiceTempla
 		if h.left {
 			cls = ` class="l"`
 		}
-		head.WriteString(fmt.Sprintf("<th%s>%s</th>", cls, h.label))
+		head.WriteString(fmt.Sprintf("<th%s>%s</th>", cls, biHTML(h.label, bilingual, "<br>")))
 	}
 
 	var body strings.Builder
@@ -474,7 +487,9 @@ func renderInvoiceItemsTable(invoice models.Invoice, custom models.InvoiceTempla
 			if cols.Tax {
 				write(formatINR(item.TaxRate), false)
 			}
-			if invoice.IsInterState {
+			if tv.IsVAT {
+				write(tv.num(item.TaxAmount), false)
+			} else if invoice.IsInterState {
 				write(formatINR(item.IGST), false)
 			} else {
 				write(formatINR(item.CGST), false)
@@ -496,13 +511,13 @@ func renderInvoiceItemsTable(invoice models.Invoice, custom models.InvoiceTempla
 	for i := range foot {
 		foot[i] = ""
 	}
-	foot[0] = "SUBTOTAL"
+	foot[0] = biHTML("SUBTOTAL", bilingual, " ")
 	for i, h := range headers {
 		switch h.label {
 		case "QTY.":
 			foot[i] = invoiceQtyTotal(invoice)
 		case "AMOUNT":
-			foot[i] = "₹ " + formatINR(invoice.SubTotal)
+			foot[i] = tv.money(invoice.SubTotal)
 		}
 	}
 	var footHTML strings.Builder
@@ -541,14 +556,17 @@ func anyItemHasBatch(items []models.InvoiceItem) bool {
 // authorised signatory caption on the right.
 func renderInvoiceBottom(invoice models.Invoice, custom models.InvoiceTemplateCustomization, opts invoicePDFOptions, settings models.InvoiceSettings) string {
 	biz := opts.Business
+	tv := invoiceTaxViewFor(invoice, opts.Business)
+	bilingual := invoiceIsBilingual(custom, tv)
+	totRow := func(label, value string, grand bool) string { return totRowLang(label, value, grand, bilingual) }
 
 	var left strings.Builder
 	if settings.ShowBankDetails && custom.Miscellaneous.ShowBankDetails && biz != nil &&
 		(biz.BankName != "" || biz.AccountNumber != "" || biz.IFSCCode != "") {
-		left.WriteString(`<div><div class="sec-label">BANK DETAILS</div>`)
+		left.WriteString(`<div><div class="sec-label">` + biHTML("BANK DETAILS", bilingual, " ") + `</div>`)
 		kv := func(k, v string) {
 			if v != "" {
-				left.WriteString(fmt.Sprintf(`<div class="kv-row"><span class="k">%s:</span><span>%s</span></div>`, k, html.EscapeString(v)))
+				left.WriteString(fmt.Sprintf(`<div class="kv-row"><span class="k">%s:</span><span>%s</span></div>`, biHTML(k, bilingual, " "), html.EscapeString(v)))
 			}
 		}
 		kv("Name", biz.Name)
@@ -558,7 +576,7 @@ func renderInvoiceBottom(invoice models.Invoice, custom models.InvoiceTemplateCu
 		left.WriteString(`</div>`)
 	}
 	if custom.Miscellaneous.ShowQRCode && biz != nil && strings.TrimSpace(string(biz.UPIID)) != "" {
-		left.WriteString(`<div style="margin-top:16px"><div class="sec-label">PAYMENT QR CODE</div>`)
+		left.WriteString(`<div style="margin-top:16px"><div class="sec-label">` + biHTML("PAYMENT QR CODE", bilingual, " ") + `</div>`)
 		left.WriteString(fmt.Sprintf(`<div class="kv-row"><span class="k">UPI ID:</span><span>%s</span></div>`, html.EscapeString(string(biz.UPIID))))
 		if png := upiQRPNG(string(biz.UPIID), biz.Name, invoice.TotalAmount); png != nil {
 			left.WriteString(fmt.Sprintf(`<img class="qr-img" src="data:image/png;base64,%s" alt="UPI QR"/>`, base64.StdEncoding.EncodeToString(png)))
@@ -573,24 +591,24 @@ func renderInvoiceBottom(invoice models.Invoice, custom models.InvoiceTemplateCu
 		termsBlock = html.EscapeString(settings.DefaultTerms)
 	}
 	if termsBlock != "" {
-		left.WriteString(fmt.Sprintf(`<div class="terms-block"><div class="sec-label">TERMS AND CONDITIONS</div><div>%s</div></div>`, termsBlock))
+		left.WriteString(fmt.Sprintf(`<div class="terms-block"><div class="sec-label">%s</div><div>%s</div></div>`, biHTML("TERMS AND CONDITIONS", bilingual, " "), termsBlock))
 	}
 	if label := formatPaymentSplitsLabel(invoice.PaymentSplits, invoice.PaymentMode); label != "" {
-		left.WriteString(fmt.Sprintf(`<div class="kv-row" style="margin-top:10px"><span class="k">Payment:</span><span>%s</span></div>`, html.EscapeString(label)))
+		left.WriteString(fmt.Sprintf(`<div class="kv-row" style="margin-top:10px"><span class="k">%s:</span><span>%s</span></div>`, biHTML("Payment", bilingual, " "), html.EscapeString(label)))
 	}
 	if lp := invoiceLoyaltyPrintSummary(invoice); lp != nil {
 		kv := func(k, v string) {
 			left.WriteString(fmt.Sprintf(`<div class="kv-row"><span class="k">%s:</span><span>%s</span></div>`, k, html.EscapeString(v)))
 		}
 		if lp.IsCash {
-			left.WriteString(`<div style="margin-top:14px"><div class="sec-label">LOYALTY CASHBACK</div>`)
-			kv("Cashback Redeemed", "₹ "+formatINR(lp.CashRedeemed))
-			kv("Cashback Credited", "₹ "+formatINR(lp.CashEarned))
-			kv("Cashback Balance", "₹ "+formatINR(lp.CashBalance))
+			left.WriteString(`<div style="margin-top:14px"><div class="sec-label">` + biHTML("LOYALTY CASHBACK", bilingual, " ") + `</div>`)
+			kv("Cashback Redeemed", tv.money(lp.CashRedeemed))
+			kv("Cashback Credited", tv.money(lp.CashEarned))
+			kv("Cashback Balance", tv.money(lp.CashBalance))
 		} else {
-			left.WriteString(`<div style="margin-top:14px"><div class="sec-label">LOYALTY POINTS</div>`)
+			left.WriteString(`<div style="margin-top:14px"><div class="sec-label">` + biHTML("LOYALTY POINTS", bilingual, " ") + `</div>`)
 			kv("Points Redeemed", fmt.Sprintf("%d", lp.Redeemed))
-			kv("Points Discount", "₹ "+formatINR(lp.Discount))
+			kv("Points Discount", tv.money(lp.Discount))
 			kv("Points Credited", fmt.Sprintf("%d", lp.Earned))
 			kv("Points Balance", fmt.Sprintf("%d", lp.Balance))
 		}
@@ -599,20 +617,34 @@ func renderInvoiceBottom(invoice models.Invoice, custom models.InvoiceTemplateCu
 
 	var right strings.Builder
 	hasGST := invoiceHasGST(invoice)
-	if hasGST {
-		right.WriteString(totRow("Total Taxable Value", "₹ "+formatINR(invoiceTaxableTotal(invoice)), false))
-		if invoice.IsInterState {
-			right.WriteString(totRow("IGST", "₹ "+formatINR(invoice.IGSTTotal), false))
-		} else {
-			right.WriteString(totRow("CGST", "₹ "+formatINR(invoice.CGSTTotal), false))
-			right.WriteString(totRow("SGST", "₹ "+formatINR(invoice.SGSTTotal), false))
+	if tv.IsVAT {
+		// VAT: discount and charges are inside the taxable value, so show
+		// them first, then the amount excluding VAT and the VAT itself.
+		if disc := invoice.DiscountTotal + invoice.InvoiceDiscount; disc > 0 {
+			right.WriteString(totRow("Discount", "-"+tv.money(disc), false))
 		}
-	}
-	if invoiceHasCess(invoice) {
-		right.WriteString(totRow("Cess", "₹ "+formatINR(invoice.CessTotal), false))
-	}
-	if disc := invoice.DiscountTotal + invoice.InvoiceDiscount; disc > 0 {
-		right.WriteString(totRow("Discount", "-₹ "+formatINR(disc), false))
+		for _, charge := range additionalChargeRows(invoice.AdditionalChargeItems, invoice.AdditionalCharges) {
+			right.WriteString(totRow(charge.Label, tv.money(charge.Amount), false))
+		}
+		exclTax := invoice.TotalAmount - invoice.RoundOff + invoice.LoyaltyDiscount - invoice.TaxTotal - invoice.CessTotal
+		right.WriteString(totRow("Total excl. "+tv.TaxLabel, tv.money(exclTax), false))
+		right.WriteString(totRow(tv.TaxLabel+vatRateSuffix(invoice), tv.money(invoice.TaxTotal), false))
+	} else {
+		if hasGST {
+			right.WriteString(totRow("Total Taxable Value", "₹ "+formatINR(invoiceTaxableTotal(invoice)), false))
+			if invoice.IsInterState {
+				right.WriteString(totRow("IGST", "₹ "+formatINR(invoice.IGSTTotal), false))
+			} else {
+				right.WriteString(totRow("CGST", "₹ "+formatINR(invoice.CGSTTotal), false))
+				right.WriteString(totRow("SGST", "₹ "+formatINR(invoice.SGSTTotal), false))
+			}
+		}
+		if invoiceHasCess(invoice) {
+			right.WriteString(totRow("Cess", "₹ "+formatINR(invoice.CessTotal), false))
+		}
+		if disc := invoice.DiscountTotal + invoice.InvoiceDiscount; disc > 0 {
+			right.WriteString(totRow("Discount", "-₹ "+formatINR(disc), false))
+		}
 	}
 	if invoice.LoyaltyDiscount > 0 {
 		label := "Loyalty Discount"
@@ -621,30 +653,32 @@ func renderInvoiceBottom(invoice models.Invoice, custom models.InvoiceTemplateCu
 		} else if invoice.LoyaltyCashRedeemed > 0 {
 			label = "Loyalty Cashback"
 		}
-		right.WriteString(totRow(label, "-₹ "+formatINR(invoice.LoyaltyDiscount), false))
+		right.WriteString(totRow(label, "-"+tv.money(invoice.LoyaltyDiscount), false))
 	}
-	for _, charge := range additionalChargeRows(invoice.AdditionalChargeItems, invoice.AdditionalCharges) {
-		right.WriteString(totRow(charge.Label, "₹ "+formatINR(charge.Amount), false))
+	if !tv.IsVAT {
+		for _, charge := range additionalChargeRows(invoice.AdditionalChargeItems, invoice.AdditionalCharges) {
+			right.WriteString(totRow(charge.Label, "₹ "+formatINR(charge.Amount), false))
+		}
 	}
 	if invoice.RoundOff != 0 {
-		right.WriteString(totRow("Round Off", "₹ "+formatINR(invoice.RoundOff), false))
+		right.WriteString(totRow("Round Off", tv.money(invoice.RoundOff), false))
 	}
-	right.WriteString(totRow("Total Amount", "₹ "+formatINR(invoice.TotalAmount), true))
+	right.WriteString(totRow("Total Amount", tv.money(invoice.TotalAmount), true))
 	if custom.InvoiceDetails.ShowReceivedAmount && invoice.AmountPaid > 0 {
-		right.WriteString(totRow("Received Amount", "₹ "+formatINR(invoice.AmountPaid), false))
+		right.WriteString(totRow("Received Amount", tv.money(invoice.AmountPaid), false))
 	}
 	if custom.InvoiceDetails.ShowBalanceDue {
-		right.WriteString(totRow("Balance", "₹ "+formatINR(invoice.TotalAmount-invoice.AmountPaid), false))
+		right.WriteString(totRow("Balance", tv.money(invoice.TotalAmount-invoice.AmountPaid), false))
 	}
 	if custom.ThemeSettings.ShowPartyBalance {
 		if pb, ok := loadInvoicePartyBalance(invoice); ok {
-			right.WriteString(totRow("Previous Balance", "₹ "+formatINR(pb.Previous), false))
-			right.WriteString(totRow("Current Balance", "₹ "+formatINR(pb.Current), false))
+			right.WriteString(totRow("Previous Balance", tv.money(pb.Previous), false))
+			right.WriteString(totRow("Current Balance", tv.money(pb.Current), false))
 		}
 	}
 	if custom.InvoiceDetails.ShowAmountInWords {
-		right.WriteString(`<div class="words-label">Total Amount (in words)</div>`)
-		right.WriteString(`<div class="words">` + html.EscapeString(amountWordsRupees(invoice.TotalAmount)) + `</div>`)
+		right.WriteString(`<div class="words-label">` + biHTML("Total Amount (in words)", bilingual, " ") + `</div>`)
+		right.WriteString(`<div class="words">` + html.EscapeString(tv.words(invoice.TotalAmount)) + `</div>`)
 	}
 
 	// Authorised signatory: invoice signature image, else business signature.
@@ -657,19 +691,27 @@ func renderInvoiceBottom(invoice models.Invoice, custom models.InvoiceTemplateCu
 		if biz != nil {
 			bizName = biz.Name
 		}
-		right.WriteString(fmt.Sprintf(`<div class="sig"><img src="%s" alt="Signature"/><div class="sig-label">AUTHORISED SIGNATORY FOR %s</div></div>`,
-			html.EscapeString(sig), html.EscapeString(strings.ToUpper(bizName))))
+		sigAr := ""
+		if bilingual {
+			sigAr = `<div class="sig-label ar" dir="rtl" lang="ar">` + html.EscapeString(arabicLabel("AUTHORISED SIGNATORY")) + `</div>`
+		}
+		right.WriteString(fmt.Sprintf(`<div class="sig"><img src="%s" alt="Signature"/><div class="sig-label">AUTHORISED SIGNATORY FOR %s</div>%s</div>`,
+			html.EscapeString(sig), html.EscapeString(strings.ToUpper(bizName)), sigAr))
 	}
 
 	return fmt.Sprintf(`<div class="bottom-cols"><div>%s</div><div>%s</div></div>`, left.String(), right.String())
 }
 
-func totRow(label, value string, grand bool) string {
+func totRow(label, value string, grand bool) string { return totRowLang(label, value, grand, false) }
+
+// totRowLang is a totals row; bilingual rows carry the Arabic label under
+// the English one.
+func totRowLang(label, value string, grand, bilingual bool) string {
 	cls := "tot-row"
 	if grand {
 		cls += " grand"
 	}
-	return fmt.Sprintf(`<div class="%s"><span>%s</span><span class="v">%s</span></div>`, cls, html.EscapeString(label), html.EscapeString(value))
+	return fmt.Sprintf(`<div class="%s"><span>%s</span><span class="v">%s</span></div>`, cls, biHTML(label, bilingual, "<br>"), html.EscapeString(value))
 }
 
 func renderCustomFieldsOnPDF(raw string, labels map[string]string) string {

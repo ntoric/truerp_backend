@@ -73,7 +73,21 @@ func subLongDate(ymd string) string {
 	return t.Format("02 Jan 2006")
 }
 
-func subMoney(v float64) string { return "Rs. " + formatINRAmount(roundMoney(v)) }
+// money formats an amount in the subscription's currency: "Rs. 1,23,456.00"
+// for INR (unchanged) or "AED 123,456.00".
+func (p *subPDF) money(v float64) string {
+	m := moneyForCurrency(subCurrency(p.d.Sub.Currency))
+	return m.PDFSym() + m.Grouped(subRound(m.Currency, v))
+}
+
+// words is the amount in words in the subscription's currency.
+func (p *subPDF) words(v float64) string {
+	cur := subCurrency(p.d.Sub.Currency)
+	if cur == "INR" {
+		return amountInWordsINR(v)
+	}
+	return amountWordsForCurrency(v, cur) + " Only"
+}
 
 var subMethodLabels = map[string]string{
 	"cash": "Cash", "upi": "UPI", "bank_transfer": "Bank transfer", "card": "Card", "cheque": "Cheque", "other": "Other",
@@ -95,18 +109,27 @@ type subInvoiceTotals struct {
 	Paid, Balance          float64
 	TaxRate                float64
 	IntraState             bool
+	// Export: billed in a foreign currency, so the supply is an export of
+	// services, zero-rated under LUT — no GST is carved out.
+	Export bool
 }
 
-func computeSubInvoiceTotals(s models.SubscriptionBillingSettings, store models.Store, cy models.SubscriptionCycle) subInvoiceTotals {
+func computeSubInvoiceTotals(s models.SubscriptionBillingSettings, store models.Store, cy models.SubscriptionCycle, currency string) subInvoiceTotals {
+	r := func(v float64) float64 { return subRound(currency, v) }
 	t := subInvoiceTotals{
-		Gross:    roundMoney(cy.Amount + cy.WaivedAmount),
-		Discount: roundMoney(cy.WaivedAmount),
-		Total:    roundMoney(cy.Amount),
-		Paid:     roundMoney(cy.AmountPaid),
+		Gross:    r(cy.Amount + cy.WaivedAmount),
+		Discount: r(cy.WaivedAmount),
+		Total:    r(cy.Amount),
+		Paid:     r(cy.AmountPaid),
 		TaxRate:  s.TaxRate,
+		Export:   isExportCurrency(currency),
 	}
-	t.Balance = roundMoney(math.Max(0, t.Total-t.Paid))
+	t.Balance = r(math.Max(0, t.Total-t.Paid))
 	t.Taxable = t.Total
+	if t.Export {
+		t.TaxRate = 0
+		return t
+	}
 	if s.TaxRate > 0 && t.Total > 0 {
 		t.Taxable = roundMoney(t.Total / (1 + s.TaxRate/100))
 		tax := roundMoney(t.Total - t.Taxable)
@@ -558,7 +581,7 @@ func (d subDoc) invoiceTitle() string {
 // buildSubscriptionInvoicePDF renders the invoice for one billing cycle.
 func buildSubscriptionInvoicePDF(d subDoc) ([]byte, error) {
 	s, cy := d.Settings, d.Cycle
-	t := computeSubInvoiceTotals(s, d.Store, cy)
+	t := computeSubInvoiceTotals(s, d.Store, cy, d.Sub.Currency)
 	p := newSubPDF(d, d.invoiceTitle()+" "+cy.InvoiceNumber)
 	p.AddPage()
 
@@ -601,7 +624,7 @@ func buildSubscriptionInvoicePDF(d subDoc) ([]byte, error) {
 	p.CellFormat(sacW, 5, sanitizePDFText(s.SACCode), "", 0, "C", false, 0, "")
 	p.SetFont("Arial", "B", 9.5)
 	p.text(p.ink)
-	p.CellFormat(amtW, 5, sanitizePDFText(subMoney(t.Gross)), "", 0, "R", false, 0, "")
+	p.CellFormat(amtW, 5, sanitizePDFText(p.money(t.Gross)), "", 0, "R", false, 0, "")
 	p.SetXY(p.margin+numW, y+8)
 	p.SetFont("Arial", "", 8)
 	p.text(p.slate)
@@ -627,19 +650,19 @@ func buildSubscriptionInvoicePDF(d subDoc) ([]byte, error) {
 		bold         bool
 		color        *rgb
 	}
-	rows := []row{{label: "Subtotal", value: subMoney(t.Gross)}}
+	rows := []row{{label: "Subtotal", value: p.money(t.Gross)}}
 	if t.Discount > 0 {
 		hl := p.highlight
-		rows = append(rows, row{label: "Complimentary discount", value: "- " + subMoney(t.Discount), color: &hl})
+		rows = append(rows, row{label: "Complimentary discount", value: "- " + p.money(t.Discount), color: &hl})
 	}
-	if s.TaxRate > 0 && t.Total > 0 {
-		rows = append(rows, row{label: "Taxable value", value: subMoney(t.Taxable)})
+	if t.TaxRate > 0 && t.Total > 0 {
+		rows = append(rows, row{label: "Taxable value", value: p.money(t.Taxable)})
 		half := strconv.FormatFloat(s.TaxRate/2, 'f', -1, 64)
 		full := strconv.FormatFloat(s.TaxRate, 'f', -1, 64)
 		if t.IntraState {
-			rows = append(rows, row{label: "CGST @ " + half + "%", value: subMoney(t.CGST)}, row{label: "SGST @ " + half + "%", value: subMoney(t.SGST)})
+			rows = append(rows, row{label: "CGST @ " + half + "%", value: p.money(t.CGST)}, row{label: "SGST @ " + half + "%", value: p.money(t.SGST)})
 		} else {
-			rows = append(rows, row{label: "IGST @ " + full + "%", value: subMoney(t.IGST)})
+			rows = append(rows, row{label: "IGST @ " + full + "%", value: p.money(t.IGST)})
 		}
 	}
 	totW := 84.0
@@ -674,9 +697,9 @@ func buildSubscriptionInvoicePDF(d subDoc) ([]byte, error) {
 	p.SetTextColor(255, 255, 255)
 	p.CellFormat(totW-41, 9, "Total", "", 0, "L", false, 0, "")
 	p.SetFont("Arial", "B", 11)
-	p.CellFormat(35, 9, sanitizePDFText(subMoney(t.Total)), "", 0, "R", false, 0, "")
+	p.CellFormat(35, 9, sanitizePDFText(p.money(t.Total)), "", 0, "R", false, 0, "")
 	cyY += 11.5
-	for _, r := range []row{{label: "Amount paid", value: subMoney(t.Paid)}, {label: "Balance due", value: subMoney(t.Balance), bold: true}} {
+	for _, r := range []row{{label: "Amount paid", value: p.money(t.Paid)}, {label: "Balance due", value: p.money(t.Balance), bold: true}} {
 		p.SetXY(totX, cyY)
 		p.SetFont("Arial", "", 8.5)
 		p.text(p.slate)
@@ -703,19 +726,35 @@ func buildSubscriptionInvoicePDF(d subDoc) ([]byte, error) {
 		p.SetFont("Arial", "B", 8.5)
 		p.text(p.ink)
 		ly = p.GetY() + 0.5
-		for _, l := range wrapPDFText(p.Fpdf, amountInWordsINR(t.Total), leftW) {
+		for _, l := range wrapPDFText(p.Fpdf, p.words(t.Total), leftW) {
 			p.SetXY(p.margin, ly)
 			p.CellFormat(leftW, 4.4, l, "", 0, "L", false, 0, "")
 			ly += 4.4
 		}
 		ly += 3
 	}
-	if s.TaxRate > 0 && t.Total > 0 {
+	if t.TaxRate > 0 && t.Total > 0 {
 		p.SetXY(p.margin, ly)
 		p.SetFont("Arial", "", 7.5)
 		p.text(p.muted)
 		p.CellFormat(leftW, 4, sanitizePDFText(fmt.Sprintf("Prices are inclusive of %s.", s.TaxLabel)), "", 0, "L", false, 0, "")
 		ly += 5
+	}
+	if t.Export {
+		// Export of services under a Letter of Undertaking (zero-rated).
+		note := "Supply meant for export under LUT without payment of IGST."
+		if lut := strings.TrimSpace(s.LUTNumber); lut != "" {
+			note += " LUT ARN: " + lut + "."
+		}
+		p.SetXY(p.margin, ly)
+		p.SetFont("Arial", "B", 7.5)
+		p.text(p.slate)
+		for _, l := range wrapPDFText(p.Fpdf, note, leftW) {
+			p.SetXY(p.margin, ly)
+			p.CellFormat(leftW, 4, sanitizePDFText(l), "", 0, "L", false, 0, "")
+			ly += 4
+		}
+		ly += 1
 	}
 	p.SetY(math.Max(cyY, ly) + 7)
 
@@ -735,7 +774,7 @@ func buildSubscriptionInvoicePDF(d subDoc) ([]byte, error) {
 			p.SetX(p.margin)
 			p.SetFont("Arial", "", 8.5)
 			p.text(p.ink)
-			vals := []string{pm.ReceiptNumber, subLongDate(pm.PaymentDate), subMethodLabel(pm.Method), truncatePDF(pm.Reference, 30), subMoney(pm.Amount)}
+			vals := []string{pm.ReceiptNumber, subLongDate(pm.PaymentDate), subMethodLabel(pm.Method), truncatePDF(pm.Reference, 30), p.money(pm.Amount)}
 			for j, v := range vals {
 				p.CellFormat(ws[j], 6.5, " "+sanitizePDFText(v)+" ", "", 0, al[j], true, 0, "")
 			}
@@ -800,12 +839,12 @@ func buildSubscriptionReceiptPDF(d subDoc) ([]byte, error) {
 	p.SetX(p.margin + 7)
 	p.SetFont("Arial", "B", 22)
 	p.text(p.accent)
-	p.CellFormat(110, 11, sanitizePDFText(subMoney(pm.Amount)), "", 2, "L", false, 0, "")
+	p.CellFormat(110, 11, sanitizePDFText(p.money(pm.Amount)), "", 2, "L", false, 0, "")
 	if s.ShowAmountInWords {
 		p.SetX(p.margin + 7)
 		p.SetFont("Arial", "", 8)
 		p.text(p.slate)
-		p.CellFormat(110, 5, sanitizePDFText(truncatePDF(amountInWordsINR(pm.Amount), 90)), "", 0, "L", false, 0, "")
+		p.CellFormat(110, 5, sanitizePDFText(truncatePDF(p.words(pm.Amount), 90)), "", 0, "L", false, 0, "")
 	}
 	rx := p.margin + p.usable - 66
 	p.SetXY(rx, y+6)
@@ -833,7 +872,7 @@ func buildSubscriptionReceiptPDF(d subDoc) ([]byte, error) {
 	p.SetFont("Arial", "", 8.5)
 	p.text(p.ink)
 	desc := d.Sub.PlanName + " plan  |  " + cyclePeriodText(cy)
-	for j, v := range []string{cy.InvoiceNumber, truncatePDF(desc, 60), subMoney(cy.Amount), subMoney(pm.Amount)} {
+	for j, v := range []string{cy.InvoiceNumber, truncatePDF(desc, 60), p.money(cy.Amount), p.money(pm.Amount)} {
 		p.CellFormat(ws[j], 8, " "+sanitizePDFText(v)+" ", "B", 0, al[j], false, 0, "")
 	}
 	p.Ln(-1)
@@ -851,7 +890,7 @@ func buildSubscriptionReceiptPDF(d subDoc) ([]byte, error) {
 		totW := 84.0
 		x := p.pageW - p.margin - totW
 		y := p.GetY()
-		for i, r := range [][2]string{{"Invoice total", subMoney(cy.Amount)}, {"Paid to date", subMoney(paidToDate)}, {"Balance due", subMoney(balance)}} {
+		for i, r := range [][2]string{{"Invoice total", p.money(cy.Amount)}, {"Paid to date", p.money(paidToDate)}, {"Balance due", p.money(balance)}} {
 			p.SetXY(x, y+float64(i)*5.8)
 			p.SetFont("Arial", "", 8.5)
 			p.text(p.slate)
@@ -1010,7 +1049,7 @@ func validateBillingSettings(s *models.SubscriptionBillingSettings) error {
 	trim := func(p *string) { *p = strings.TrimSpace(*p) }
 	for _, f := range []*string{&s.IssuerName, &s.City, &s.State, &s.StateCode, &s.Pincode, &s.GSTIN, &s.PAN, &s.Email, &s.Phone,
 		&s.Website, &s.AccentColor, &s.HighlightCol, &s.InvoicePrefix, &s.ReceiptPrefix, &s.TaxLabel, &s.SACCode,
-		&s.InvoiceTitle, &s.BankName, &s.AccountName, &s.AccountNumber, &s.IFSC, &s.UPIID, &s.ReceiptTitle,
+		&s.InvoiceTitle, &s.LUTNumber, &s.BankName, &s.AccountName, &s.AccountNumber, &s.IFSC, &s.UPIID, &s.ReceiptTitle,
 		&s.SignatoryName, &s.FooterText} {
 		trim(f)
 	}

@@ -4,12 +4,12 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
 	"strings"
 	"time"
 	"truerp/models"
 	"truerp/services"
+	"truerp/tax"
 	"truerp/utils"
 
 	"github.com/gin-gonic/gin"
@@ -34,6 +34,7 @@ type invoiceImportLine struct {
 	unitPrice       float64
 	discount        float64
 	taxRate         float64
+	taxCategory     string // optional VAT category column
 }
 
 // invoiceImportDefaults holds optional default values applied when a CSV cell
@@ -192,7 +193,8 @@ func parseInvoiceImportRow(rowNum int, record, headers []string, def invoiceImpo
 	line.unit = strings.TrimSpace(firstCSVValue(record, headers, "Unit"))
 	line.unitPrice = parseCurrencyAmount(firstCSVValue(record, headers, "Unit Price", "Rate", "Price"))
 	line.discount = parseFloat(firstCSVValue(record, headers, "Discount %", "Discount", "Disc %"))
-	line.taxRate = parseFloat(firstCSVValue(record, headers, "Tax Rate %", "Tax Rate", "Tax %", "GST %"))
+	line.taxRate = parseFloat(firstCSVValue(record, headers, "Tax Rate %", "Tax Rate", "Tax %", "GST %", "VAT %"))
+	line.taxCategory = firstCSVValue(record, headers, "Tax Category", "VAT Category")
 
 	amount := parseCurrencyAmount(firstCSVValue(record, headers, "Amount", "Total Amount", "Total"))
 	if line.itemDescription == "" && amount > 0 {
@@ -236,11 +238,18 @@ func createImportedInvoice(userID uuid.UUID, userName string, lines []invoiceImp
 		return fmt.Errorf("invoice number %q already exists", invoiceNumber)
 	}
 
+	salesTx, err := resolveSalesTax(userID, party, "", header.isInterState, false, "")
+	if err != nil {
+		return err
+	}
 	invoice := models.Invoice{
 		ID:            uuid.New(),
 		UserID:        userID,
 		InvoiceNumber: invoiceNumber,
 		InvoiceType:   "tax_invoice",
+		TaxRegime:     salesTx.Regime,
+		Currency:      salesTx.Currency,
+		PlaceOfSupply: salesTx.PlaceOfSupply,
 		PartyID:       party.ID,
 		Date:          header.date,
 		DueDate:       header.dueDate,
@@ -248,65 +257,55 @@ func createImportedInvoice(userID uuid.UUID, userName string, lines []invoiceImp
 		PaymentMode:   header.paymentMode,
 		AmountPaid:    header.amountPaid,
 		Notes:         header.notes,
-		IsInterState:  header.isInterState,
+		IsInterState:  salesTx.Ctx.InterState,
+	}
+	if salesTx.Regime != string(tax.RegimeNone) {
+		invoice.InvoiceType = salesTx.InvoiceType
 	}
 
-	var subTotal, discountTotal, taxTotal, cgstTotal, sgstTotal, igstTotal float64
+	// Under the default regime billing is tax-free (line rates ignored);
+	// GST/VAT businesses are taxed by the engine.
+	taxLines := make([]tax.Line, 0, len(lines))
+	productIDs := make([]*uuid.UUID, 0, len(lines))
 	for _, line := range lines {
-		itemTotal := line.quantity * line.unitPrice
-		itemDiscount := itemTotal * (line.discount / 100)
-		taxableAmount := itemTotal - itemDiscount
-		// Billing is tax-free: the line tax rate is ignored.
-		itemTax := 0.0
-
-		var cgst, sgst, igst float64
-		if header.isInterState {
-			igst = itemTax
-		} else {
-			cgst = itemTax / 2
-			sgst = itemTax / 2
-		}
-
 		var productID *uuid.UUID
 		var product models.Product
 		if err := utils.DB.Where("user_id = ? AND LOWER(name) = LOWER(?)", userID, line.itemDescription).First(&product).Error; err == nil {
 			productID = &product.ID
 		}
-
-		invoice.Items = append(invoice.Items, models.InvoiceItem{
+		productIDs = append(productIDs, productID)
+		taxLines = append(taxLines, tax.Line{Quantity: line.quantity, UnitPrice: line.unitPrice, DiscountPct: line.discount, TaxRate: line.taxRate, Category: line.taxCategory})
+	}
+	cats := loadProductTaxCategories(userID, salesTx.Regime, productIDs)
+	for i := range taxLines {
+		taxLines[i].Category = lineTaxCategory(taxLines[i].Category, productIDs[i], cats)
+	}
+	taxed := tax.Compute(salesTx.Ctx, taxLines)
+	for i, line := range lines {
+		item := models.InvoiceItem{
 			ID:          uuid.New(),
-			ProductID:   productID,
+			ProductID:   productIDs[i],
 			Description: line.itemDescription,
 			Quantity:    line.quantity,
 			Unit:        line.unit,
 			UnitPrice:   line.unitPrice,
 			Discount:    line.discount,
-			TaxRate:     0,
-			CGST:        cgst,
-			SGST:        sgst,
-			IGST:        igst,
-			Total:       taxableAmount + cgst + sgst + igst,
-		})
-
-		subTotal += itemTotal
-		discountTotal += itemDiscount
-		taxTotal += itemTax
-		cgstTotal += cgst
-		sgstTotal += sgst
-		igstTotal += igst
+		}
+		applyTaxLine(&item, taxed.Lines[i])
+		invoice.Items = append(invoice.Items, item)
 	}
 
-	total := subTotal - discountTotal + cgstTotal + sgstTotal + igstTotal
-	roundedTotal := math.Round(total*100) / 100
-	roundOff := roundedTotal - total
+	total := taxed.SubTotal - taxed.DiscountTotal + taxed.TaxTotal + taxed.CessTotal
+	roundedTotal := roundDocumentTotal(total, salesTx.Regime, salesTx.Currency, false)
 
-	invoice.SubTotal = subTotal
-	invoice.DiscountTotal = discountTotal
-	invoice.TaxTotal = taxTotal
-	invoice.CGSTTotal = cgstTotal
-	invoice.SGSTTotal = sgstTotal
-	invoice.IGSTTotal = igstTotal
-	invoice.RoundOff = roundOff
+	invoice.SubTotal = taxed.SubTotal
+	invoice.DiscountTotal = taxed.DiscountTotal
+	invoice.TaxTotal = taxed.TaxTotal
+	invoice.CGSTTotal = taxed.CGSTTotal
+	invoice.SGSTTotal = taxed.SGSTTotal
+	invoice.IGSTTotal = taxed.IGSTTotal
+	invoice.CessTotal = taxed.CessTotal
+	invoice.RoundOff = roundedTotal - total
 	invoice.TotalAmount = roundedTotal
 
 	if invoice.Status == "paid" {
@@ -395,6 +394,9 @@ func parseCurrencyAmount(value string) float64 {
 	value = strings.TrimSpace(value)
 	value = strings.ReplaceAll(value, "₹", "")
 	value = strings.ReplaceAll(value, "Rs.", "")
+	for _, code := range []string{"AED", "SAR", "OMR", "BHD"} {
+		value = strings.ReplaceAll(value, code, "")
+	}
 	value = strings.ReplaceAll(value, "rs.", "")
 	value = strings.ReplaceAll(value, ",", "")
 	return parseFloat(value)

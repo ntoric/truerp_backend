@@ -179,6 +179,7 @@ func allApplicationModels() []interface{} {
 		&models.TaxExemption{},
 		&models.TaxRule{},
 		&models.TaxRate{},
+		&models.TaxSettings{},
 		&models.Quotation{},
 		&models.QuotationItem{},
 		&models.QuotationVersion{},

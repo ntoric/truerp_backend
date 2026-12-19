@@ -460,12 +460,13 @@ func telegramInvoiceCaption(userID uuid.UUID, inv models.Invoice) string {
 		fmt.Fprintf(&b, "<b>%s</b>\n", store)
 	}
 	fmt.Fprintf(&b, "Invoice <b>%s</b> · %s\n", html.EscapeString(inv.InvoiceNumber), inv.Date.Format("02 Jan 2006"))
-	fmt.Fprintf(&b, "Amount: ₹%s\n", formatINRAmount(inv.TotalAmount))
+	m := moneyForDoc(inv.Currency, userID)
+	fmt.Fprintf(&b, "Amount: %s\n", m.GroupedText(inv.TotalAmount))
 	if inv.AmountPaid > 0 {
-		fmt.Fprintf(&b, "Paid: ₹%s\n", formatINRAmount(inv.AmountPaid))
+		fmt.Fprintf(&b, "Paid: %s\n", m.GroupedText(inv.AmountPaid))
 	}
 	if due := inv.TotalAmount - inv.AmountPaid; due > 0.005 {
-		fmt.Fprintf(&b, "Balance due: ₹%s\n", formatINRAmount(due))
+		fmt.Fprintf(&b, "Balance due: %s\n", m.GroupedText(due))
 	}
 	b.WriteString("\nThank you for your purchase!")
 	return b.String()
@@ -477,9 +478,10 @@ func telegramOwnerInvoiceCaption(inv models.Invoice) string {
 	if name := strings.TrimSpace(inv.Party.Name); name != "" {
 		fmt.Fprintf(&b, "Customer: %s\n", html.EscapeString(name))
 	}
-	fmt.Fprintf(&b, "Amount: ₹%s", formatINRAmount(inv.TotalAmount))
+	m := moneyForDoc(inv.Currency, inv.UserID)
+	fmt.Fprintf(&b, "Amount: %s", m.GroupedText(inv.TotalAmount))
 	if inv.AmountPaid > 0 {
-		fmt.Fprintf(&b, " · Paid: ₹%s", formatINRAmount(inv.AmountPaid))
+		fmt.Fprintf(&b, " · Paid: %s", m.GroupedText(inv.AmountPaid))
 	}
 	if inv.IsPOS {
 		b.WriteString("\nPOS sale")

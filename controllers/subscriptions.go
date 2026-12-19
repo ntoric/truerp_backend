@@ -165,7 +165,7 @@ func cycleIsComplimentary(sub *models.StoreSubscription, n int) bool {
 }
 
 func newSubCycle(sub *models.StoreSubscription, number int, start, end, source string) models.SubscriptionCycle {
-	amount := roundMoney(sub.Price)
+	amount := subRound(sub.Currency, sub.Price)
 	comp := cycleIsComplimentary(sub, number)
 	waived := 0.0
 	if comp {
@@ -328,7 +328,9 @@ func recomputeCycle(tx *gorm.DB, cycleID uuid.UUID) (models.SubscriptionCycle, e
 		Where("cycle_id = ?", cycleID).Scan(&total).Error; err != nil {
 		return cycle, err
 	}
-	cycle.AmountPaid = roundMoney(total.Sum)
+	var currency string
+	tx.Model(&models.StoreSubscription{}).Select("currency").Where("id = ?", cycle.SubscriptionID).Scan(&currency)
+	cycle.AmountPaid = subRound(currency, total.Sum)
 	cycle.PaymentStatus = subPaymentStatus(cycle.Amount, cycle.AmountPaid)
 	if cycle.PaymentStatus == subPayPaid {
 		if cycle.PaidAt == nil {
@@ -404,9 +406,9 @@ func buildSubscriptionView(sub models.StoreSubscription, withDetail bool) subscr
 		}
 		v.TotalPaid += c.AmountPaid
 	}
-	v.AmountDue = roundMoney(v.AmountDue)
-	v.TotalPaid = roundMoney(v.TotalPaid)
-	v.TotalWaived = roundMoney(v.TotalWaived)
+	v.AmountDue = subRound(sub.Currency, v.AmountDue)
+	v.TotalPaid = subRound(sub.Currency, v.TotalPaid)
+	v.TotalWaived = subRound(sub.Currency, v.TotalWaived)
 	switch {
 	case !sub.IsComplimentary:
 		v.ComplimentaryCyclesLeft = 0
@@ -475,11 +477,12 @@ func applyPlanInput(plan *models.SubscriptionPlan, in subscriptionPlanInput) err
 	plan.Name = name
 	plan.Description = strings.TrimSpace(in.Description)
 	plan.BillingCycle = cycle
-	plan.Price = roundMoney(in.Price)
-	plan.Currency = strings.ToUpper(strings.TrimSpace(in.Currency))
-	if plan.Currency == "" {
-		plan.Currency = "INR"
+	currency, err := normalizeSubscriptionCurrency(in.Currency)
+	if err != nil {
+		return err
 	}
+	plan.Currency = currency
+	plan.Price = subRound(currency, in.Price)
 	plan.Features = encodeFeatures(in.Features)
 	plan.Highlight = boolOr(in.Highlight, plan.Highlight)
 	plan.IsActive = boolOr(in.IsActive, plan.IsActive)
@@ -588,21 +591,35 @@ func AdminSubscriptionOverview(c *gin.Context) {
 	var subs []models.StoreSubscription
 	utils.DB.Where("status = ?", subStatusActive).Find(&subs)
 
-	var mrr, compValue float64
+	// Money is totalled per currency: plans can be priced in INR, AED, …,
+	// and adding them together would be meaningless.
+	type currencyTotals struct {
+		Currency           string  `json:"currency"`
+		MRR                float64 `json:"mrr"`
+		ComplimentaryValue float64 `json:"complimentary_value"`
+		Outstanding        float64 `json:"outstanding"`
+		CollectedThisMonth float64 `json:"collected_this_month"`
+	}
+	totals := map[string]*currencyTotals{}
+	bucket := func(code string) *currencyTotals {
+		code = subCurrency(code)
+		if totals[code] == nil {
+			totals[code] = &currencyTotals{Currency: code}
+		}
+		return totals[code]
+	}
 	renewingSoon, autoRenewOff, complimentary := 0, 0, 0
 	for _, s := range subs {
+		monthly := s.Price
+		if s.BillingCycle == subCycleAnnual {
+			monthly = s.Price / 12
+		}
 		if cycleIsComplimentary(&s, s.CurrentCycle) {
 			// Free right now: not revenue, but track what is given away.
 			complimentary++
-			if s.BillingCycle == subCycleAnnual {
-				compValue += s.Price / 12
-			} else {
-				compValue += s.Price
-			}
-		} else if s.BillingCycle == subCycleAnnual {
-			mrr += s.Price / 12
+			bucket(s.Currency).ComplimentaryValue += monthly
 		} else {
-			mrr += s.Price
+			bucket(s.Currency).MRR += monthly
 		}
 		if d := subDaysBetween(storeToday(s.StoreID), s.CurrentPeriodEnd); d <= 7 {
 			renewingSoon++
@@ -615,30 +632,65 @@ func AdminSubscriptionOverview(c *gin.Context) {
 	var storeCount int64
 	utils.DB.Model(&models.Store{}).Where("is_active = ?", true).Count(&storeCount)
 
+	type sumRow struct {
+		Currency string  `gorm:"column:currency"`
+		Sum      float64 `gorm:"column:sum"`
+	}
 	today := time.Now().Format(subDateLayout)
-	var outstanding struct{ Sum float64 }
+	var outstanding []sumRow
 	utils.DB.Model(&models.SubscriptionCycle{}).
-		Select("COALESCE(SUM(subscription_cycles.amount - subscription_cycles.amount_paid), 0) AS sum").
+		Select("store_subscriptions.currency AS currency, COALESCE(SUM(subscription_cycles.amount - subscription_cycles.amount_paid), 0) AS sum").
 		Joins("JOIN store_subscriptions ON store_subscriptions.id = subscription_cycles.subscription_id AND store_subscriptions.deleted_at IS NULL").
 		Where("subscription_cycles.payment_status <> ? AND subscription_cycles.period_start <= ?", subPayPaid, today).
+		Group("store_subscriptions.currency").
 		Scan(&outstanding)
+	for _, r := range outstanding {
+		bucket(r.Currency).Outstanding += r.Sum
+	}
 
 	monthStart := time.Now().Format("2006-01") + "-01"
-	var collected struct{ Sum float64 }
-	utils.DB.Model(&models.SubscriptionPayment{}).Select("COALESCE(SUM(amount), 0) AS sum").
-		Where("payment_date >= ?", monthStart).Scan(&collected)
+	var collected []sumRow
+	utils.DB.Model(&models.SubscriptionPayment{}).
+		Select("store_subscriptions.currency AS currency, COALESCE(SUM(subscription_payments.amount), 0) AS sum").
+		Joins("JOIN store_subscriptions ON store_subscriptions.id = subscription_payments.subscription_id").
+		Where("subscription_payments.payment_date >= ?", monthStart).
+		Group("store_subscriptions.currency").
+		Scan(&collected)
+	for _, r := range collected {
+		bucket(r.Currency).CollectedThisMonth += r.Sum
+	}
+
+	// INR first (the default), then the others alphabetically.
+	byCurrency := make([]currencyTotals, 0, len(totals))
+	for _, t := range totals {
+		t.MRR = subRound(t.Currency, t.MRR)
+		t.ComplimentaryValue = subRound(t.Currency, t.ComplimentaryValue)
+		t.Outstanding = subRound(t.Currency, t.Outstanding)
+		t.CollectedThisMonth = subRound(t.Currency, t.CollectedThisMonth)
+		byCurrency = append(byCurrency, *t)
+	}
+	sort.Slice(byCurrency, func(i, j int) bool {
+		if (byCurrency[i].Currency == "INR") != (byCurrency[j].Currency == "INR") {
+			return byCurrency[i].Currency == "INR"
+		}
+		return byCurrency[i].Currency < byCurrency[j].Currency
+	})
+	inr := bucket("INR")
 
 	c.JSON(http.StatusOK, gin.H{
 		"active_subscriptions": len(subs),
 		"stores":               storeCount,
 		"stores_without_plan":  max(int(storeCount)-countDistinctStores(subs), 0),
-		"mrr":                  roundMoney(mrr),
 		"renewing_in_7_days":   renewingSoon,
 		"auto_renew_off":       autoRenewOff,
 		"complimentary":        complimentary,
-		"complimentary_value":  roundMoney(compValue),
-		"outstanding":          roundMoney(outstanding.Sum),
-		"collected_this_month": roundMoney(collected.Sum),
+		// Money fields below are INR only (the default currency); see
+		// by_currency for every currency in use.
+		"mrr":                  subRound("INR", inr.MRR),
+		"complimentary_value":  subRound("INR", inr.ComplimentaryValue),
+		"outstanding":          subRound("INR", inr.Outstanding),
+		"collected_this_month": subRound("INR", inr.CollectedThisMonth),
+		"by_currency":          byCurrency,
 	})
 }
 
@@ -701,11 +753,11 @@ type subscriptionPaymentInput struct {
 	Notes       string  `json:"notes"`
 }
 
-func (in *subscriptionPaymentInput) validate(today string) error {
+func (in *subscriptionPaymentInput) validate(today, currency string) error {
 	if in.Amount <= 0 {
 		return errors.New("Payment amount must be greater than zero")
 	}
-	in.Amount = roundMoney(in.Amount)
+	in.Amount = subRound(currency, in.Amount)
 	in.PaymentDate = strings.TrimSpace(in.PaymentDate)
 	if in.PaymentDate == "" {
 		in.PaymentDate = today
@@ -808,7 +860,7 @@ func AdminCreateSubscription(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Price cannot be negative"})
 			return
 		}
-		price = roundMoney(*in.Price)
+		price = subRound(plan.Currency, *in.Price)
 	}
 	if in.ComplimentaryCycles < 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Complimentary cycles cannot be negative"})
@@ -818,7 +870,7 @@ func AdminCreateSubscription(c *gin.Context) {
 		in.InitialPayment = nil // nothing to pay for a free cycle
 	}
 	if in.InitialPayment != nil {
-		if err := in.InitialPayment.validate(today); err != nil {
+		if err := in.InitialPayment.validate(today, plan.Currency); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
@@ -911,15 +963,15 @@ func repriceCycles(tx *gorm.DB, sub *models.StoreSubscription, waiveCurrent bool
 				continue
 			}
 			// Waive the unpaid remainder of the running cycle.
-			cy.WaivedAmount = roundMoney(cy.Amount - cy.AmountPaid)
+			cy.WaivedAmount = subRound(sub.Currency, cy.Amount-cy.AmountPaid)
 			cy.Amount = cy.AmountPaid
 			cy.Complimentary = true
 		case cy.AmountPaid > 0.005:
 			continue // paid in advance: leave it
 		case comp:
-			cy.WaivedAmount, cy.Amount, cy.Complimentary = roundMoney(sub.Price), 0, true
+			cy.WaivedAmount, cy.Amount, cy.Complimentary = subRound(sub.Currency, sub.Price), 0, true
 		default:
-			cy.WaivedAmount, cy.Amount, cy.Complimentary = 0, roundMoney(sub.Price), false
+			cy.WaivedAmount, cy.Amount, cy.Complimentary = 0, subRound(sub.Currency, sub.Price), false
 		}
 		cy.PaymentStatus = subPaymentStatus(cy.Amount, cy.AmountPaid)
 		if cy.PaymentStatus == subPayPaid && cy.PaidAt == nil {
@@ -1072,7 +1124,7 @@ func AdminCreateSubscriptionPayment(c *gin.Context) {
 	// Reactivating a complimentary subscription needs no payment.
 	freeReactivation := applyTo == "reactivate" && sub.IsComplimentary
 	if !freeReactivation {
-		if err := in.validate(today); err != nil {
+		if err := in.validate(today, sub.Currency); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
@@ -1148,7 +1200,7 @@ func AdminCreateSubscriptionPayment(c *gin.Context) {
 			}
 			if freeReactivation {
 				// Past the complimentary window: this cycle is billable.
-				if err := in.validate(today); err != nil {
+				if err := in.validate(today, sub.Currency); err != nil {
 					return badRequest(err.Error())
 				}
 			}

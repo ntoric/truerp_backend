@@ -45,18 +45,29 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 	rightX := leftM + usable*0.52
 	rightW := pageW - rightM - rightX
 
-	docTitle := invoiceDocumentTitle(invoice.InvoiceType)
+	docTitle := invoiceDocumentTitleFor(invoice)
 	isTaxInvoice := docTitle == "TAX INVOICE"
+	tv := invoiceTaxViewFor(invoice, business)
+	tx := newInvoicePDFText(pdf, invoiceIsBilingual(custom, tv))
+	// fpdf's core fonts cannot draw "₹", so rupee amounts print as "Rs.".
+	pdfMoney := func(v float64) string {
+		if tv.IsVAT {
+			return tv.money(v)
+		}
+		return "Rs. " + formatINR(v)
+	}
 
 	// Document head: document type + boxed ORIGINAL FOR RECIPIENT, logo right.
-	pdf.SetFont("Arial", "B", fontSize+1)
+	tx.font("B", fontSize+1)
 	pdf.SetTextColor(20, 20, 20)
-	pdf.CellFormat(pdf.GetStringWidth(docTitle)+4, 7, docTitle, "", 0, "L", false, 0, "")
-	pdf.SetFont("Arial", "B", fontSize-3)
+	titleText := tx.bi(docTitle)
+	pdf.CellFormat(pdf.GetStringWidth(titleText)+4, 7, titleText, "", 0, "L", false, 0, "")
+	tx.font("B", fontSize-3)
 	pdf.SetTextColor(90, 90, 90)
 	pdf.SetDrawColor(150, 150, 150)
 	pdf.SetLineWidth(0.3)
-	pdf.CellFormat(pdf.GetStringWidth(" ORIGINAL FOR RECIPIENT ")+2, 5.5, " ORIGINAL FOR RECIPIENT ", "1", 1, "L", false, 0, "")
+	origText := " " + tx.bi("ORIGINAL FOR RECIPIENT") + " "
+	pdf.CellFormat(pdf.GetStringWidth(origText)+2, 5.5, origText, "1", 1, "L", false, 0, "")
 
 	if ps.PrintHeader && business != nil && business.LogoURL != "" {
 		if data, imgType := fetchThermalLogoBytes(business.LogoURL); len(data) > 0 {
@@ -80,18 +91,18 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 	// Composition dealers must declare this prominently on a bill of supply;
 	// stores that are not composition dealers can turn it off.
 	if docTitle == "BILL OF SUPPLY" && custom.InvoiceDetails.ShowCompositionDeclaration {
-		pdf.SetFont("Arial", "B", fontSize)
+		tx.font("B", fontSize)
 		pdf.SetTextColor(20, 20, 20)
-		pdf.MultiCell(0, 6, compositionDeclaration, "", "C", false)
+		tx.multi(0, 6, compositionDeclaration, "C")
 		pdf.Ln(2)
 	}
 
 	// Supplier (seller) block.
 	if business != nil && business.Name != "" {
-		pdf.SetFont("Arial", "B", fontSize+6)
+		tx.font("B", fontSize+6)
 		pdf.SetTextColor(15, 15, 15)
-		pdf.MultiCell(0, 8, sanitizePDFText(business.Name), "", "L", false)
-		pdf.SetFont("Arial", "", fontSize-1)
+		tx.multi(0, 8, business.Name, "L")
+		tx.font("", fontSize-1)
 		pdf.SetTextColor(45, 45, 45)
 		var addrParts []string
 		if strings.TrimSpace(business.Address) != "" {
@@ -101,23 +112,23 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 			addrParts = append(addrParts, loc)
 		}
 		if len(addrParts) > 0 {
-			pdf.MultiCell(0, 4.8, sanitizePDFText(strings.Join(addrParts, ", ")), "", "L", false)
+			tx.multi(0, 4.8, strings.Join(addrParts, ", "), "L")
 		}
 		var idLine []string
-		if business.GSTIN != "" {
-			idLine = append(idLine, "GSTIN: "+business.GSTIN)
+		if tv.SellerID != "" {
+			idLine = append(idLine, tx.kv(tv.SellerIDLabel, tv.SellerID))
 		}
-		if pan := sellerPAN(business); pan != "" {
-			idLine = append(idLine, "PAN Number: "+pan)
+		if pan := sellerPAN(business); pan != "" && !tv.IsVAT {
+			idLine = append(idLine, tx.s("PAN Number: "+pan))
 		}
 		if len(idLine) > 0 {
-			pdf.MultiCell(0, 4.8, sanitizePDFText(strings.Join(idLine, "   ")), "", "L", false)
+			pdf.MultiCell(0, 4.8, strings.Join(idLine, "   "), "", "L", false)
 		}
 		if business.Email != "" {
-			pdf.MultiCell(0, 4.8, "Email: "+sanitizePDFText(business.Email), "", "L", false)
+			pdf.MultiCell(0, 4.8, tx.kv("Email", business.Email), "", "L", false)
 		}
 		if business.Phone != "" {
-			pdf.MultiCell(0, 4.8, "MOBILE : "+sanitizePDFText(business.Phone), "", "L", false)
+			pdf.MultiCell(0, 4.8, tx.kv("MOBILE", business.Phone), "", "L", false)
 		}
 	}
 	pdf.Ln(3)
@@ -129,46 +140,46 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 	pdf.Line(leftM, bandY, pageW-rightM, bandY)
 	pdf.SetXY(leftM, bandY+0.4)
 	pdf.SetFillColor(236, 236, 236)
-	pdf.SetFont("Arial", "B", fontSize-1)
+	tx.font("B", fontSize-1)
 	pdf.SetTextColor(15, 15, 15)
-	pdf.CellFormat(usable*0.5, 8, "Invoice No.: "+sanitizePDFText(invoice.InvoiceNumber), "", 0, "L", true, 0, "")
-	pdf.CellFormat(usable*0.5, 8, "Invoice Date: "+invoice.Date.Format("02/01/2006"), "", 1, "R", true, 0, "")
+	pdf.CellFormat(usable*0.5, 8, tx.kv("Invoice No.", invoice.InvoiceNumber), "", 0, "L", true, 0, "")
+	pdf.CellFormat(usable*0.5, 8, tx.kv("Invoice Date", invoice.Date.Format("02/01/2006")), "", 1, "R", true, 0, "")
 	pdf.Ln(5)
 
 	// BILL TO / SHIP TO columns.
 	colW := usable * 0.5
 	billY := pdf.GetY()
-	pdf.SetFont("Arial", "B", fontSize-1)
+	tx.font("B", fontSize-1)
 	pdf.SetTextColor(30, 30, 30)
-	pdf.CellFormat(colW, 5, "BILL TO", "", 0, "L", false, 0, "")
-	pdf.CellFormat(0, 5, "SHIP TO", "", 1, "L", false, 0, "")
-	pdf.SetFont("Arial", "B", fontSize-1)
+	pdf.CellFormat(colW, 5, tx.bi("BILL TO"), "", 0, "L", false, 0, "")
+	pdf.CellFormat(0, 5, tx.bi("SHIP TO"), "", 1, "L", false, 0, "")
+	tx.font("B", fontSize-1)
 	pdf.SetTextColor(40, 40, 40)
 	pdf.SetX(leftM)
-	pdf.MultiCell(colW, 5, sanitizePDFText(invoice.Party.Name), "", "L", false)
-	pdf.SetFont("Arial", "", fontSize-2)
+	tx.multi(colW, 5, invoice.Party.Name, "L")
+	tx.font("", fontSize-2)
 	pdf.SetTextColor(60, 60, 60)
 	if invoice.Party.Address != "" {
 		pdf.SetX(leftM)
-		pdf.MultiCell(colW, 4.5, sanitizePDFText(invoice.Party.Address), "", "L", false)
+		tx.multi(colW, 4.5, invoice.Party.Address, "L")
 	}
 	partyLoc := strings.Trim(strings.TrimSpace(fmt.Sprintf("%s, %s - %s", invoice.Party.City, invoice.Party.State, invoice.Party.Pincode)), ", -")
 	if partyLoc != "" {
 		pdf.SetX(leftM)
-		pdf.MultiCell(colW, 4.5, sanitizePDFText(partyLoc), "", "L", false)
+		tx.multi(colW, 4.5, partyLoc, "L")
 	}
-	if st := stateNameAndCode(invoice.Party.State, partyStateCode(invoice.Party)); st != "" {
+	if st := stateNameAndCode(invoice.Party.State, partyStateCode(invoice.Party)); st != "" && !tv.IsVAT {
 		pdf.SetX(leftM)
-		pdf.MultiCell(colW, 4.5, "State: "+sanitizePDFText(st), "", "L", false)
+		tx.multi(colW, 4.5, "State: "+st, "L")
 	}
-	if invoice.Party.GSTIN != "" {
+	if id := tv.partyID(invoice.Party); id != "" {
 		pdf.SetX(leftM)
-		pdf.MultiCell(colW, 4.5, "GSTIN/UIN: "+sanitizePDFText(invoice.Party.GSTIN), "", "L", false)
+		pdf.MultiCell(colW, 4.5, tx.kv(tv.PartyIDLabel, id), "", "L", false)
 	}
-	if pos := placeOfSupplyText(invoice); pos != "" {
+	if pos := placeOfSupplyLabel(invoice); pos != "" {
 		pdf.Ln(1.5)
 		pdf.SetX(leftM)
-		pdf.MultiCell(colW, 4.5, "Place of Supply: "+sanitizePDFText(pos), "", "L", false)
+		pdf.MultiCell(colW, 4.5, tx.kv("Place of Supply", pos), "", "L", false)
 	}
 	billBottom := pdf.GetY()
 
@@ -178,14 +189,14 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 		shipContent = invoice.Party.Name
 	}
 	pdf.SetXY(rightX, billY+5)
-	pdf.SetFont("Arial", "B", fontSize-1)
+	tx.font("B", fontSize-1)
 	pdf.SetTextColor(40, 40, 40)
-	pdf.MultiCell(rightW, 5, sanitizePDFText(shipContent), "", "L", false)
+	tx.multi(rightW, 5, shipContent, "L")
 	if shipIsAddress && invoice.Party.Name != "" {
 		pdf.SetX(rightX)
-		pdf.SetFont("Arial", "", fontSize-2)
+		tx.font("", fontSize-2)
 		pdf.SetTextColor(60, 60, 60)
-		pdf.MultiCell(rightW, 4.5, sanitizePDFText(invoice.Party.Name), "", "L", false)
+		tx.multi(rightW, 4.5, invoice.Party.Name, "L")
 	}
 	if pdf.GetY() > billBottom {
 		billBottom = pdf.GetY()
@@ -195,21 +206,28 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 
 	// GST meta (tax invoices only): FY, reverse charge, original reference.
 	if isTaxInvoice {
-		pdf.SetFont("Arial", "", fontSize-3)
+		tx.font("", fontSize-3)
 		pdf.SetTextColor(60, 60, 60)
-		meta := financialYearLabel(invoice.Date)
+		meta := tx.s(financialYearLabel(invoice.Date)) + "   |   "
+		if tv.IsVAT {
+			meta = ""
+		}
 		reverseCharge := "No"
 		if invoice.ReverseCharge {
 			reverseCharge = "Yes"
 		}
-		meta += "   |   Reverse Charge: " + reverseCharge
-		if invoice.OriginalInvoiceNumber != "" {
-			meta += "   |   Original Inv: " + invoice.OriginalInvoiceNumber
-			if invoice.OriginalInvoiceDate != nil {
-				meta += " dated " + invoice.OriginalInvoiceDate.Format("02/01/2006")
-			}
+		meta += tx.kv("Reverse Charge", reverseCharge)
+		if a := tx.ar(reverseCharge); a != "" {
+			meta += " " + a
 		}
-		pdf.CellFormat(0, 4.5, sanitizePDFText(meta), "", 1, "L", false, 0, "")
+		if invoice.OriginalInvoiceNumber != "" {
+			orig := invoice.OriginalInvoiceNumber
+			if invoice.OriginalInvoiceDate != nil {
+				orig += " dated " + invoice.OriginalInvoiceDate.Format("02/01/2006")
+			}
+			meta += "   |   " + tx.kv("Original Inv", orig)
+		}
+		pdf.CellFormat(0, 4.5, meta, "", 1, "L", false, 0, "")
 		pdf.Ln(2)
 	}
 
@@ -246,9 +264,11 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 			colDefs = append(colDefs, pdfCol{"TAXABLE", usable * 0.09, "R"})
 		}
 		if cols.Tax {
-			colDefs = append(colDefs, pdfCol{"GST%", usable * 0.055, "R"})
+			colDefs = append(colDefs, pdfCol{tv.TaxLabel + "%", usable * 0.055, "R"})
 		}
-		if invoice.IsInterState {
+		if tv.IsVAT {
+			colDefs = append(colDefs, pdfCol{tv.TaxLabel, usable * 0.08, "R"})
+		} else if invoice.IsInterState {
 			colDefs = append(colDefs, pdfCol{"IGST", usable * 0.07, "R"})
 		} else {
 			colDefs = append(colDefs, pdfCol{"CGST", usable * 0.065, "R"}, pdfCol{"SGST", usable * 0.065, "R"})
@@ -276,26 +296,45 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 	// Header row: bold with thick top/bottom rules.
 	pdf.SetDrawColor(34, 34, 34)
 	pdf.SetLineWidth(0.55)
-	pdf.SetFont("Arial", "B", cellSize)
+	tx.font("B", cellSize)
 	pdf.SetTextColor(30, 30, 30)
-	for i, c := range colDefs {
-		ln := 0
-		if i == len(colDefs)-1 {
-			ln = 1
+	if tx.bilingual {
+		// Two-line header: English over Arabic, ruled above and below.
+		for i, c := range colDefs {
+			ln := 0
+			if i == len(colDefs)-1 {
+				ln = 1
+			}
+			pdf.CellFormat(c.w, 5, c.label, "T", ln, c.align, false, 0, "")
 		}
-		pdf.CellFormat(c.w, 7, c.label, "TB", ln, c.align, false, 0, "")
+		tx.font("B", cellSize-1)
+		for i, c := range colDefs {
+			ln := 0
+			if i == len(colDefs)-1 {
+				ln = 1
+			}
+			pdf.CellFormat(c.w, 5, tx.truncate(arabicLabel(c.label), c.w-1), "B", ln, c.align, false, 0, "")
+		}
+	} else {
+		for i, c := range colDefs {
+			ln := 0
+			if i == len(colDefs)-1 {
+				ln = 1
+			}
+			pdf.CellFormat(c.w, 7, c.label, "TB", ln, c.align, false, 0, "")
+		}
 	}
 
 	// Body rows: thin grey bottom separators.
 	pdf.SetLineWidth(0.15)
 	pdf.SetDrawColor(225, 225, 225)
-	pdf.SetFont("Arial", "", cellSize)
+	tx.font("", cellSize)
 	pdf.SetTextColor(45, 45, 45)
 	rowH := 6.5
 	for _, item := range invoice.Items {
 		var values []string
 		descW := colDefs[0].w - 2
-		values = append(values, truncateToWidthPDF(pdf, item.Description, descW))
+		values = append(values, tx.truncate(item.Description, descW))
 		if cols.HSN && (hasGST || anyItemHasHSN(invoice.Items)) {
 			hsn := item.HSNCode
 			if hsn == "" {
@@ -329,7 +368,9 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 			if cols.Tax {
 				values = append(values, formatINR(item.TaxRate))
 			}
-			if invoice.IsInterState {
+			if tv.IsVAT {
+				values = append(values, tv.num(item.TaxAmount))
+			} else if invoice.IsInterState {
 				values = append(values, formatINR(item.IGST))
 			} else {
 				values = append(values, formatINR(item.CGST), formatINR(item.SGST))
@@ -350,14 +391,17 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 			if j < len(values) {
 				v = values[j]
 			}
-			pdf.CellFormat(c.w, rowH, sanitizePDFText(v), "B", ln, c.align, false, 0, "")
+			if j > 0 {
+				v = tx.s(v)
+			}
+			pdf.CellFormat(c.w, rowH, v, "B", ln, c.align, false, 0, "")
 		}
 	}
 
 	// SUBTOTAL row: thick rules, total qty + total amount.
 	pdf.SetDrawColor(34, 34, 34)
 	pdf.SetLineWidth(0.55)
-	pdf.SetFont("Arial", "B", cellSize+0.5)
+	tx.font("B", cellSize+0.5)
 	pdf.SetTextColor(20, 20, 20)
 	for i, c := range colDefs {
 		ln := 0
@@ -367,11 +411,11 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 		v := ""
 		switch c.label {
 		case "ITEMS":
-			v = "SUBTOTAL"
+			v = tx.bi("SUBTOTAL")
 		case "QTY.":
 			v = invoiceQtyTotal(invoice)
 		case "AMOUNT":
-			v = "Rs. " + formatINR(invoice.SubTotal)
+			v = pdfMoney(invoice.SubTotal)
 		}
 		pdf.CellFormat(c.w, 8, v, "TB", ln, c.align, false, 0, "")
 	}
@@ -385,18 +429,22 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 	leftEnd := bottomTop
 	if invSettings.ShowBankDetails && custom.Miscellaneous.ShowBankDetails && business != nil &&
 		(business.BankName != "" || business.AccountNumber != "" || business.IFSCCode != "") {
-		pdf.SetFont("Arial", "B", fontSize-1)
+		tx.font("B", fontSize-1)
 		pdf.SetTextColor(30, 30, 30)
-		pdf.MultiCell(colW, 5, "BANK DETAILS", "", "L", false)
-		pdf.SetFont("Arial", "", fontSize-2)
+		pdf.MultiCell(colW, 5, tx.bi("BANK DETAILS"), "", "L", false)
+		tx.font("", fontSize-2)
 		pdf.SetTextColor(55, 55, 55)
+		keyW := 30.0
+		if tx.bilingual {
+			keyW = 42
+		}
 		kv := func(k, v string) {
 			if v == "" {
 				return
 			}
 			pdf.SetX(leftM)
-			pdf.CellFormat(30, 4.6, k+":", "", 0, "L", false, 0, "")
-			pdf.MultiCell(colW-30, 4.6, sanitizePDFText(v), "", "L", false)
+			pdf.CellFormat(keyW, 4.6, tx.bi(k)+":", "", 0, "L", false, 0, "")
+			tx.multi(colW-keyW, 4.6, v, "L")
 		}
 		kv("Name", business.Name)
 		kv("IFSC Code", string(business.IFSCCode))
@@ -406,13 +454,13 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 	}
 	if custom.Miscellaneous.ShowQRCode && business != nil && strings.TrimSpace(string(business.UPIID)) != "" {
 		pdf.SetXY(leftM, leftEnd+3)
-		pdf.SetFont("Arial", "B", fontSize-1)
+		tx.font("B", fontSize-1)
 		pdf.SetTextColor(30, 30, 30)
-		pdf.MultiCell(colW, 5, "PAYMENT QR CODE", "", "L", false)
+		pdf.MultiCell(colW, 5, tx.bi("PAYMENT QR CODE"), "", "L", false)
 		pdf.SetX(leftM)
-		pdf.SetFont("Arial", "", fontSize-2)
+		tx.font("", fontSize-2)
 		pdf.SetTextColor(55, 55, 55)
-		pdf.MultiCell(colW, 4.6, "UPI ID: "+sanitizePDFText(string(business.UPIID)), "", "L", false)
+		pdf.MultiCell(colW, 4.6, tx.s("UPI ID: "+string(business.UPIID)), "", "L", false)
 		if png := upiQRPNG(string(business.UPIID), business.Name, invoice.TotalAmount); png != nil {
 			name := "upi-qr"
 			if info, name := safeRegisterImage(pdf, name, "PNG", png); info != nil {
@@ -425,68 +473,85 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 	}
 	if invoice.Terms != "" && invSettings.ShowTerms && custom.InvoiceDetails.ShowTermsAndConditions {
 		pdf.SetXY(leftM, leftEnd+3)
-		pdf.SetFont("Arial", "B", fontSize-2)
+		tx.font("B", fontSize-2)
 		pdf.SetTextColor(30, 30, 30)
-		pdf.MultiCell(colW, 4.6, "TERMS AND CONDITIONS", "", "L", false)
+		pdf.MultiCell(colW, 4.6, tx.bi("TERMS AND CONDITIONS"), "", "L", false)
 		pdf.SetX(leftM)
-		pdf.SetFont("Arial", "", fontSize-3)
+		tx.font("", fontSize-3)
 		pdf.SetTextColor(80, 80, 80)
-		pdf.MultiCell(colW, 4.2, sanitizePDFText(invoice.Terms), "", "L", false)
+		tx.multi(colW, 4.2, invoice.Terms, "L")
 		leftEnd = pdf.GetY()
 	}
 	if label := formatPaymentSplitsLabel(invoice.PaymentSplits, invoice.PaymentMode); label != "" {
 		pdf.SetXY(leftM, leftEnd+2)
-		pdf.SetFont("Arial", "", fontSize-2)
+		tx.font("", fontSize-2)
 		pdf.SetTextColor(55, 55, 55)
-		pdf.MultiCell(colW, 4.6, "Payment: "+sanitizePDFText(label), "", "L", false)
+		pdf.MultiCell(colW, 4.6, tx.kv("Payment", label), "", "L", false)
 		leftEnd = pdf.GetY()
 	}
 	if lp := invoiceLoyaltyPrintSummary(invoice); lp != nil {
 		pdf.SetXY(leftM, leftEnd+3)
-		pdf.SetFont("Arial", "B", fontSize-1)
+		tx.font("B", fontSize-1)
 		pdf.SetTextColor(30, 30, 30)
 		heading := "LOYALTY POINTS"
 		lines := []string{
 			fmt.Sprintf("Points Redeemed: %d", lp.Redeemed),
-			"Points Discount: Rs. " + formatINR(lp.Discount),
+			"Points Discount: " + pdfMoney(lp.Discount),
 			fmt.Sprintf("Points Credited: %d", lp.Earned),
 			fmt.Sprintf("Points Balance: %d", lp.Balance),
 		}
 		if lp.IsCash {
 			heading = "LOYALTY CASHBACK"
 			lines = []string{
-				"Cashback Redeemed: Rs. " + formatINR(lp.CashRedeemed),
-				"Cashback Credited: Rs. " + formatINR(lp.CashEarned),
-				"Cashback Balance: Rs. " + formatINR(lp.CashBalance),
+				"Cashback Redeemed: " + pdfMoney(lp.CashRedeemed),
+				"Cashback Credited: " + pdfMoney(lp.CashEarned),
+				"Cashback Balance: " + pdfMoney(lp.CashBalance),
 			}
 		}
-		pdf.MultiCell(colW, 5, heading, "", "L", false)
-		pdf.SetFont("Arial", "", fontSize-2)
+		pdf.MultiCell(colW, 5, tx.bi(heading), "", "L", false)
+		tx.font("", fontSize-2)
 		pdf.SetTextColor(55, 55, 55)
 		for _, line := range lines {
 			pdf.SetX(leftM)
-			pdf.MultiCell(colW, 4.6, line, "", "L", false)
+			pdf.MultiCell(colW, 4.6, tx.s(line), "", "L", false)
 		}
 		leftEnd = pdf.GetY()
 	}
 
 	// Bottom right: totals, amount in words, authorised signatory.
 	pdf.SetY(bottomTop)
-	pdf.SetFont("Arial", "", fontSize-1)
+	tx.font("", fontSize-1)
 	pdf.SetTextColor(50, 50, 50)
 	totRow := func(label string, value float64, bold bool) {
 		if bold {
-			pdf.SetFont("Arial", "B", fontSize-1)
+			tx.font("B", fontSize-1)
 			pdf.SetTextColor(25, 25, 25)
 		} else {
-			pdf.SetFont("Arial", "", fontSize-1)
+			tx.font("", fontSize-1)
 			pdf.SetTextColor(50, 50, 50)
 		}
 		pdf.SetX(rightX)
-		pdf.CellFormat(rightW*0.55, 5.4, label, "", 0, "R", false, 0, "")
-		pdf.CellFormat(rightW*0.45, 5.4, "Rs. "+formatINR(value), "", 1, "R", false, 0, "")
+		pdf.CellFormat(rightW*0.55, 5.4, tx.s(label), "", 0, "R", false, 0, "")
+		pdf.CellFormat(rightW*0.45, 5.4, tx.s(pdfMoney(value)), "", 1, "R", false, 0, "")
+		if a := tx.ar(label); a != "" {
+			// Arabic label under the English one, smaller and grey.
+			tx.font("", fontSize-3)
+			pdf.SetTextColor(95, 95, 95)
+			pdf.SetX(rightX)
+			pdf.CellFormat(rightW*0.55, 4, a, "", 1, "R", false, 0, "")
+			pdf.Ln(0.6)
+		}
 	}
-	if hasGST {
+	if tv.IsVAT {
+		if disc := invoice.DiscountTotal + invoice.InvoiceDiscount; disc > 0 {
+			totRow("Discount", -disc, false)
+		}
+		for _, charge := range additionalChargeRows(invoice.AdditionalChargeItems, invoice.AdditionalCharges) {
+			totRow(charge.Label, charge.Amount, false)
+		}
+		totRow("Total excl. "+tv.TaxLabel, invoice.TotalAmount-invoice.RoundOff+invoice.LoyaltyDiscount-invoice.TaxTotal-invoice.CessTotal, false)
+		totRow(tv.TaxLabel+vatRateSuffix(invoice), invoice.TaxTotal, false)
+	} else if hasGST {
 		totRow("Total Taxable Value", invoiceTaxableTotal(invoice), false)
 		if invoice.IsInterState {
 			totRow("IGST", invoice.IGSTTotal, false)
@@ -495,10 +560,10 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 			totRow("SGST", invoice.SGSTTotal, false)
 		}
 	}
-	if hasCess {
+	if hasCess && !tv.IsVAT {
 		totRow("Cess", invoice.CessTotal, false)
 	}
-	if disc := invoice.DiscountTotal + invoice.InvoiceDiscount; disc > 0 {
+	if disc := invoice.DiscountTotal + invoice.InvoiceDiscount; disc > 0 && !tv.IsVAT {
 		totRow("Discount", -disc, false)
 	}
 	if invoice.LoyaltyDiscount > 0 {
@@ -510,8 +575,10 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 		}
 		totRow(label, -invoice.LoyaltyDiscount, false)
 	}
-	for _, charge := range additionalChargeRows(invoice.AdditionalChargeItems, invoice.AdditionalCharges) {
-		totRow(charge.Label, charge.Amount, false)
+	if !tv.IsVAT {
+		for _, charge := range additionalChargeRows(invoice.AdditionalChargeItems, invoice.AdditionalCharges) {
+			totRow(charge.Label, charge.Amount, false)
+		}
 	}
 	if invoice.RoundOff != 0 {
 		totRow("Round Off", invoice.RoundOff, false)
@@ -531,14 +598,14 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 	}
 	if custom.InvoiceDetails.ShowAmountInWords {
 		pdf.Ln(2)
-		pdf.SetFont("Arial", "B", fontSize-2)
+		tx.font("B", fontSize-2)
 		pdf.SetTextColor(40, 40, 40)
 		pdf.SetX(rightX)
-		pdf.MultiCell(rightW, 4.8, "Total Amount (in words)", "", "R", false)
+		pdf.MultiCell(rightW, 4.8, tx.bi("Total Amount (in words)"), "", "R", false)
 		pdf.SetX(rightX)
-		pdf.SetFont("Arial", "", fontSize-2)
+		tx.font("", fontSize-2)
 		pdf.SetTextColor(50, 50, 50)
-		pdf.MultiCell(rightW, 4.8, sanitizePDFText(amountWordsRupees(invoice.TotalAmount)), "", "R", false)
+		tx.multi(rightW, 4.8, tv.words(invoice.TotalAmount), "R")
 	}
 	rightEnd := pdf.GetY()
 
@@ -570,13 +637,17 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 		}
 	}
 	pdf.Ln(2)
-	pdf.SetFont("Arial", "B", fontSize-2)
+	tx.font("B", fontSize-2)
 	pdf.SetTextColor(40, 40, 40)
-	pdf.CellFormat(0, 5, sanitizePDFText("AUTHORISED SIGNATORY FOR "+strings.ToUpper(bizName)), "", 1, "R", false, 0, "")
+	pdf.CellFormat(0, 5, tx.s("AUTHORISED SIGNATORY FOR "+strings.ToUpper(bizName)), "", 1, "R", false, 0, "")
+	if a := tx.ar("AUTHORISED SIGNATORY"); a != "" {
+		tx.font("", fontSize-3)
+		pdf.CellFormat(0, 4.5, a, "", 1, "R", false, 0, "")
+	}
 
 	if ps.PrintFooter {
 		pdf.Ln(8)
-		pdf.SetFont("Arial", "I", 8)
+		tx.font("I", 8)
 		pdf.SetTextColor(140, 140, 140)
 		pdf.CellFormat(0, 6, "Invoice created using TruERP by Gooseroot", "", 1, "C", false, 0, "")
 	}

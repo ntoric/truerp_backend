@@ -774,7 +774,7 @@ func ExportDailyReportPDF(c *gin.Context) {
 		return
 	}
 
-	pdfBytes, err := buildDailyReportPDF(report)
+	pdfBytes, err := buildDailyReportPDF(report, moneyForUser(userID))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate PDF"})
 		return
@@ -799,7 +799,7 @@ func ExportPeriodicReportPDF(c *gin.Context) {
 		return
 	}
 
-	pdfBytes, err := buildPeriodReportPDF(report)
+	pdfBytes, err := buildPeriodReportPDF(report, moneyForUser(userID))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate PDF"})
 		return
@@ -975,14 +975,14 @@ func writeExpenseLinesPDF(pdf *fpdf.Fpdf, report models.PeriodReport) {
 	pdf.CellFormat(colAmount, 7, fmt.Sprintf("%.2f", report.Expenses.TotalAmount), "1", 1, "R", true, 0, "")
 }
 
-func buildDailyReportPDF(report models.DailyReport) ([]byte, error) {
+func buildDailyReportPDF(report models.DailyReport, m money) ([]byte, error) {
 	return buildPeriodReportPDF(models.PeriodReport{
 		DailyReport: report,
 		Period:      "daily",
 		StartDate:   report.Date,
 		EndDate:     report.Date,
 		Label:       "Daily · " + report.Date,
-	})
+	}, m)
 }
 
 // writeLoyaltySummaryPDF renders a loyalty points earned/redeemed table when
@@ -1052,7 +1052,7 @@ func writeLoyaltySummaryPDF(pdf *fpdf.Fpdf, report models.PeriodReport) {
 	pdf.CellFormat(colValue, 7, fmt.Sprintf("%.2f", loyalty.RedemptionValue), "1", 1, "R", true, 0, "")
 }
 
-func buildPeriodReportPDF(report models.PeriodReport) ([]byte, error) {
+func buildPeriodReportPDF(report models.PeriodReport, m money) ([]byte, error) {
 	pdf := fpdf.New("P", "mm", "A4", "")
 	pdf.SetMargins(14, 16, 14)
 	pdf.SetAutoPageBreak(true, 16)
@@ -1111,11 +1111,11 @@ func buildPeriodReportPDF(report models.PeriodReport) ([]byte, error) {
 	}
 
 	cards := []summaryCard{
-		{"Sales", fmt.Sprintf("Rs. %.2f", report.Sales.TotalAmount), fmt.Sprintf("%d invoices · To collect Rs. %.2f", report.Sales.Count, report.BalanceToCollect.TotalAmount), 22, 101, 52},
-		{"Purchase expense", fmt.Sprintf("Rs. %.2f", purchaseExpense), fmt.Sprintf("Purchases %d · Ops expenses %d · AP %.2f", report.Purchases.Count, report.Expenses.Count, report.AccountsPayable.TotalAmount), 154, 52, 18},
-		{"Period profit", fmt.Sprintf("Rs. %.2f", report.DailyProfit), "Sales - expenses - returns/notes", profitR, profitG, profitB},
-		{"Product profit", fmt.Sprintf("Rs. %.2f", report.ProductProfit), "Sale value - purchase cost on items", productR, productG, productB},
-		{"Net cash flow", fmt.Sprintf("Rs. %.2f", report.NetCashFlow), "Payments in - out - expenses - profit distributions", 30, 64, 175},
+		{"Sales", m.PDF(report.Sales.TotalAmount), fmt.Sprintf("%d invoices · To collect %s", report.Sales.Count, m.PDF(report.BalanceToCollect.TotalAmount)), 22, 101, 52},
+		{"Purchase expense", m.PDF(purchaseExpense), fmt.Sprintf("Purchases %d · Ops expenses %d · AP %.2f", report.Purchases.Count, report.Expenses.Count, report.AccountsPayable.TotalAmount), 154, 52, 18},
+		{"Period profit", m.PDF(report.DailyProfit), "Sales - expenses - returns/notes", profitR, profitG, profitB},
+		{"Product profit", m.PDF(report.ProductProfit), "Sale value - purchase cost on items", productR, productG, productB},
+		{"Net cash flow", m.PDF(report.NetCashFlow), "Payments in - out - expenses - profit distributions", 30, 64, 175},
 	}
 	if report.NetCashFlow < 0 {
 		cards[4].r, cards[4].g, cards[4].b = 153, 27, 27

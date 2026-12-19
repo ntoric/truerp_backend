@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 	"truerp/models"
+	"truerp/tax"
 	"truerp/utils"
 
 	"github.com/gin-gonic/gin"
@@ -194,6 +195,7 @@ func CreateInvoice(c *gin.Context) {
 			Discount    models.FlexibleFloat `json:"discount"`
 			TaxRate     models.FlexibleFloat `json:"tax_rate"`
 			CessRate    models.FlexibleFloat `json:"cess_rate"`
+			TaxCategory string               `json:"tax_category"`
 			Unit        string               `json:"unit"`
 			HSNCode     string               `json:"hsn_code"`
 			BatchNo     string               `json:"batch_no"`
@@ -308,23 +310,23 @@ func CreateInvoice(c *gin.Context) {
 
 	resolvedSessionID := resolvePOSSessionID(userID, input.PosSessionID, input.SessionOpeningCash)
 
-	// Place of supply defaults to the buyer's state code (or the seller's when
-	// the buyer has none) so GST documents carry it even when not submitted.
-	placeOfSupply := strings.TrimSpace(input.PlaceOfSupply)
-	if placeOfSupply == "" {
-		var business models.Business
-		sellerState := ""
-		if err := utils.DB.Select("state_code").Where("user_id = ?", userID).First(&business).Error; err == nil {
-			sellerState = business.StateCode
-		}
-		placeOfSupply = utils.DeterminePlaceOfSupply(partyStateCode(party), sellerState)
+	// The business's tax regime (none / GST / VAT) decides place of supply,
+	// inter-state treatment and document type; see resolveSalesTax.
+	salesTx, err := resolveSalesTax(userID, party, input.PlaceOfSupply, input.IsInterState, input.ReverseCharge, input.InvoiceType)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
 	}
+	placeOfSupply := salesTx.PlaceOfSupply
+	input.IsInterState = salesTx.Ctx.InterState
 
 	invoice := models.Invoice{
 		ID:                    uuid.New(),
 		UserID:                userID,
 		InvoiceNumber:         input.InvoiceNumber,
-		InvoiceType:           input.InvoiceType,
+		InvoiceType:           salesTx.InvoiceType,
+		TaxRegime:             salesTx.Regime,
+		Currency:              salesTx.Currency,
 		PartyID:               input.PartyID,
 		Date:                  input.Date,
 		DueDate:               input.DueDate.Ptr(),
@@ -357,60 +359,48 @@ func CreateInvoice(c *gin.Context) {
 		invoice.Status = "draft"
 	}
 
-	// Calculate totals
-	var subTotal, discountTotal, taxTotal, cgstTotal, sgstTotal, igstTotal, cessTotal float64
+	// Calculate totals. Under the default "none" regime billing stays
+	// tax-free (line tax rates are ignored); GST/VAT businesses are taxed by
+	// the engine. VAT categories come from the line, else the product.
+	productIDs := make([]*uuid.UUID, 0, len(input.Items))
 	for _, item := range input.Items {
-		qty := item.Quantity.Float64()
-		unitPrice := item.UnitPrice.Float64()
-		discount := item.Discount.Float64()
-		// Billing is tax-free: the item tax rate is ignored.
-		taxRate := 0.0
-		cessRate := item.CessRate.Float64()
-
-		itemTotal := qty * unitPrice
-		itemDiscount := itemTotal * (discount / 100)
-		taxableAmount := itemTotal - itemDiscount
-		itemTax := taxableAmount * (taxRate / 100)
-		cessAmount := taxableAmount * (cessRate / 100)
-
-		var cgst, sgst, igst float64
-		if input.IsInterState {
-			igst = itemTax
-		} else {
-			cgst = itemTax / 2
-			sgst = itemTax / 2
-		}
-
-		invoice.Items = append(invoice.Items, models.InvoiceItem{
+		productIDs = append(productIDs, item.ProductID)
+	}
+	productTaxCategories := loadProductTaxCategories(userID, salesTx.Regime, productIDs)
+	taxLines := make([]tax.Line, 0, len(input.Items))
+	for _, item := range input.Items {
+		taxLines = append(taxLines, tax.Line{
+			Quantity:    item.Quantity.Float64(),
+			UnitPrice:   item.UnitPrice.Float64(),
+			DiscountPct: item.Discount.Float64(),
+			TaxRate:     item.TaxRate.Float64(),
+			CessRate:    item.CessRate.Float64(),
+			Category:    lineTaxCategory(item.TaxCategory, item.ProductID, productTaxCategories),
+		})
+	}
+	// ComputeDocument keeps the historical "discount/charges after tax"
+	// arithmetic for none/GST; VAT taxes the discounted consideration.
+	taxed := tax.ComputeDocument(salesTx.Ctx, taxLines, input.InvoiceDiscount, input.AdditionalCharges)
+	for i, item := range input.Items {
+		invItem := models.InvoiceItem{
 			ID:          uuid.New(),
 			ProductID:   item.ProductID,
 			Description: item.Description,
-			Quantity:    qty,
+			Quantity:    taxLines[i].Quantity,
 			Unit:        item.Unit,
-			UnitPrice:   unitPrice,
-			Discount:    discount,
-			TaxRate:     taxRate,
-			CGST:        cgst,
-			SGST:        sgst,
-			IGST:        igst,
-			CessRate:    cessRate,
-			CessAmount:  cessAmount,
-			Total:       taxableAmount + cgst + sgst + igst + cessAmount,
+			UnitPrice:   taxLines[i].UnitPrice,
+			Discount:    taxLines[i].DiscountPct,
 			HSNCode:     item.HSNCode,
 			BatchNo:     strings.TrimSpace(item.BatchNo),
 			ExpDate:     item.ExpDate.Ptr(),
-		})
-
-		subTotal += itemTotal
-		discountTotal += itemDiscount
-		taxTotal += itemTax
-		cgstTotal += cgst
-		sgstTotal += sgst
-		igstTotal += igst
-		cessTotal += cessAmount
+		}
+		applyTaxLine(&invItem, taxed.Lines[i])
+		invoice.Items = append(invoice.Items, invItem)
 	}
+	subTotal, discountTotal, taxTotal := taxed.SubTotal, taxed.DiscountTotal, taxed.TaxTotal
+	cgstTotal, sgstTotal, igstTotal, cessTotal := taxed.CGSTTotal, taxed.SGSTTotal, taxed.IGSTTotal, taxed.CessTotal
 
-	total := subTotal - discountTotal + cgstTotal + sgstTotal + igstTotal + cessTotal - input.InvoiceDiscount + input.AdditionalCharges
+	total := taxed.GrandTotal
 	preLoyaltyTotal := total
 
 	loyaltySettings, _ := GetOrCreateLoyaltySettings(userID)
@@ -441,7 +431,11 @@ func CreateInvoice(c *gin.Context) {
 
 	roundedTotal := math.Round(total*100) / 100
 	roundOff := roundedTotal - total
-	if input.IsPOS {
+	if salesTx.Regime == string(tax.RegimeVAT) {
+		// GCC invoices carry exact fils/baisa; no whole-unit POS rounding.
+		roundedTotal = roundDocumentTotal(total, salesTx.Regime, salesTx.Currency, false)
+		roundOff = roundedTotal - total
+	} else if input.IsPOS {
 		roundedTotal = math.Round(total)
 		if roundedTotal < 0 {
 			roundedTotal = 0
@@ -631,6 +625,7 @@ func UpdateInvoice(c *gin.Context) {
 			Discount    models.FlexibleFloat `json:"discount"`
 			TaxRate     models.FlexibleFloat `json:"tax_rate"`
 			CessRate    models.FlexibleFloat `json:"cess_rate"`
+			TaxCategory string               `json:"tax_category"`
 			Unit        string               `json:"unit"`
 			HSNCode     string               `json:"hsn_code"`
 			BatchNo     string               `json:"batch_no"`
@@ -780,71 +775,69 @@ func UpdateInvoice(c *gin.Context) {
 	// Delete old items and recreate
 	utils.DB.Where("invoice_id = ?", invoice.ID).Delete(&models.InvoiceItem{})
 
-	var subTotal, discountTotal, cgstTotal, sgstTotal, igstTotal, cessTotal float64
-	invoice.Items = nil
+	// Re-tax under the regime the invoice was issued with (see
+	// resolveSalesTaxFor); legacy invoices stay tax-free.
+	var updParty models.Party
+	utils.DB.Where("user_id = ? AND id = ?", userID, invoice.PartyID).First(&updParty)
+	salesTx, err := resolveSalesTaxFor(userID, invoice.TaxRegime, updParty, invoice.PlaceOfSupply, invoice.IsInterState, invoice.ReverseCharge, invoice.InvoiceType)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	invoice.TaxRegime = salesTx.Regime
+	invoice.Currency = salesTx.Currency
+	invoice.PlaceOfSupply = salesTx.PlaceOfSupply
+	invoice.IsInterState = salesTx.Ctx.InterState
+	invoice.InvoiceType = salesTx.InvoiceType
+
+	productIDs := make([]*uuid.UUID, 0, len(input.Items))
 	for _, item := range input.Items {
-		qty := item.Quantity.Float64()
-		price := item.UnitPrice.Float64()
-		disc := item.Discount.Float64()
-		// Billing is tax-free: the item tax rate is ignored.
-		tax := 0.0
-		cessRate := item.CessRate.Float64()
-
-		itemTotal := qty * price
-		itemDiscount := itemTotal * (disc / 100)
-		taxable := itemTotal - itemDiscount
-		itemTax := taxable * (tax / 100)
-		cessAmount := taxable * (cessRate / 100)
-
-		var cgst, sgst, igst float64
-		if invoice.IsInterState {
-			igst = itemTax
-		} else {
-			cgst = itemTax / 2
-			sgst = itemTax / 2
-		}
-
-		invoice.Items = append(invoice.Items, models.InvoiceItem{
+		productIDs = append(productIDs, item.ProductID)
+	}
+	productTaxCategories := loadProductTaxCategories(userID, salesTx.Regime, productIDs)
+	taxLines := make([]tax.Line, 0, len(input.Items))
+	for _, item := range input.Items {
+		taxLines = append(taxLines, tax.Line{
+			Quantity:    item.Quantity.Float64(),
+			UnitPrice:   item.UnitPrice.Float64(),
+			DiscountPct: item.Discount.Float64(),
+			TaxRate:     item.TaxRate.Float64(),
+			CessRate:    item.CessRate.Float64(),
+			Category:    lineTaxCategory(item.TaxCategory, item.ProductID, productTaxCategories),
+		})
+	}
+	taxed := tax.ComputeDocument(salesTx.Ctx, taxLines, invoice.InvoiceDiscount, invoice.AdditionalCharges)
+	invoice.Items = nil
+	for i, item := range input.Items {
+		invItem := models.InvoiceItem{
 			ID:          uuid.New(),
 			InvoiceID:   invoice.ID,
 			ProductID:   item.ProductID,
 			Description: item.Description,
-			Quantity:    qty,
+			Quantity:    taxLines[i].Quantity,
 			Unit:        item.Unit,
-			UnitPrice:   price,
-			Discount:    disc,
-			TaxRate:     tax,
-			CGST:        cgst,
-			SGST:        sgst,
-			IGST:        igst,
-			CessRate:    cessRate,
-			CessAmount:  cessAmount,
-			Total:       taxable + cgst + sgst + igst + cessAmount,
+			UnitPrice:   taxLines[i].UnitPrice,
+			Discount:    taxLines[i].DiscountPct,
 			HSNCode:     item.HSNCode,
 			BatchNo:     strings.TrimSpace(item.BatchNo),
 			ExpDate:     item.ExpDate.Ptr(),
-		})
-
-		subTotal += itemTotal
-		discountTotal += itemDiscount
-		cgstTotal += cgst
-		sgstTotal += sgst
-		igstTotal += igst
-		cessTotal += cessAmount
+		}
+		applyTaxLine(&invItem, taxed.Lines[i])
+		invoice.Items = append(invoice.Items, invItem)
 	}
 
-	invoice.SubTotal = subTotal
-	invoice.DiscountTotal = discountTotal
-	invoice.CGSTTotal = cgstTotal
-	invoice.SGSTTotal = sgstTotal
-	invoice.IGSTTotal = igstTotal
-	invoice.CessTotal = cessTotal
-	invoice.TaxTotal = cgstTotal + sgstTotal + igstTotal
+	invoice.SubTotal = taxed.SubTotal
+	invoice.DiscountTotal = taxed.DiscountTotal
+	invoice.CGSTTotal = taxed.CGSTTotal
+	invoice.SGSTTotal = taxed.SGSTTotal
+	invoice.IGSTTotal = taxed.IGSTTotal
+	invoice.CessTotal = taxed.CessTotal
+	invoice.TaxTotal = taxed.TaxTotal
 
-	totalBeforeRound := subTotal - discountTotal + invoice.TaxTotal + cessTotal - invoice.InvoiceDiscount + invoice.AdditionalCharges
-	roundOff := math.Round(totalBeforeRound) - totalBeforeRound
-	invoice.RoundOff = roundOff
-	invoice.TotalAmount = math.Round(totalBeforeRound)
+	totalBeforeRound := taxed.GrandTotal
+	rounded := roundDocumentTotal(totalBeforeRound, invoice.TaxRegime, invoice.Currency, true)
+	invoice.RoundOff = rounded - totalBeforeRound
+	invoice.TotalAmount = rounded
 
 	if invoice.Status == "paid" {
 		invoice.AmountPaid = invoice.TotalAmount

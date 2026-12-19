@@ -69,10 +69,11 @@ var whatsAppInvoiceFields = []whatsAppInvoiceField{
 	{"customer_name", "Customer name"},
 	{"amount_paid", "Amount paid"},
 	{"balance_due", "Balance due"},
-	{"loyalty_discount", "Loyalty discount (₹)"},
-	{"cashback_earned", "Loyalty cashback credited (₹)"},
-	{"cashback_balance", "Loyalty cashback balance (₹)"},
-	{"cashback_redeemed", "Loyalty cashback redeemed (₹)"},
+	{"loyalty_discount", "Loyalty discount (amount)"},
+	{"cashback_earned", "Loyalty cashback credited (amount)"},
+	{"cashback_balance", "Loyalty cashback balance (amount)"},
+	{"cashback_redeemed", "Loyalty cashback redeemed (amount)"},
+	{"currency", "Currency (₹, AED, …)"},
 	{"store_phone", "Store phone"},
 	{"invoice_pdf_url", "Invoice PDF link (full URL)"},
 	{"invoice_pdf_file", "Invoice PDF file (Twilio media URL variable)"},
@@ -902,21 +903,25 @@ func whatsAppInvoiceValues(inv *models.Invoice, business *models.Business, s mod
 	if balanceDue < 0 {
 		balanceDue = 0
 	}
+	// Amounts use the invoice's own currency (₹ grouping for INR, AED etc.
+	// for VAT businesses); {currency} lets templates show the symbol.
+	m := moneyForDoc(inv.Currency, inv.UserID)
 	values := map[string]string{
+		"currency":          m.Label(),
 		"invoice_number":    inv.InvoiceNumber,
-		"total_amount":      formatINRAmount(inv.TotalAmount),
+		"total_amount":      m.Grouped(inv.TotalAmount),
 		"invoice_date":      inv.Date.Format("02-01-2006"),
 		"points_earned":     strconv.FormatInt(inv.LoyaltyPointsEarned, 10),
 		"points_balance":    strconv.FormatInt(inv.Party.LoyaltyPoints, 10),
 		"points_redeemed":   strconv.FormatInt(inv.LoyaltyPointsRedeemed, 10),
 		"store_name":        storeName,
 		"customer_name":     customer,
-		"amount_paid":       formatINRAmount(inv.AmountPaid),
-		"balance_due":       formatINRAmount(balanceDue),
-		"loyalty_discount":  formatINRAmount(inv.LoyaltyDiscount),
-		"cashback_earned":   formatINRAmount(inv.LoyaltyCashEarned),
-		"cashback_balance":  formatINRAmount(inv.Party.LoyaltyCash),
-		"cashback_redeemed": formatINRAmount(inv.LoyaltyCashRedeemed),
+		"amount_paid":       m.Grouped(inv.AmountPaid),
+		"balance_due":       m.Grouped(balanceDue),
+		"loyalty_discount":  m.Grouped(inv.LoyaltyDiscount),
+		"cashback_earned":   m.Grouped(inv.LoyaltyCashEarned),
+		"cashback_balance":  m.Grouped(inv.Party.LoyaltyCash),
+		"cashback_redeemed": m.Grouped(inv.LoyaltyCashRedeemed),
 		"store_phone":       business.Phone,
 		// Filled by sendInvoiceWhatsApp once the signed link is built.
 		"invoice_pdf_url":  "",

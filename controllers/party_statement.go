@@ -77,6 +77,7 @@ var partyStatementFields = []whatsAppInvoiceField{
 	{"total_sales", "Sales in period"},
 	{"total_received", "Payments received in period"},
 	{"store_phone", "Store phone"},
+	{"currency", "Currency (₹, AED, …)"},
 	{"statement_pdf_url", "Statement PDF link (full URL)"},
 	{"statement_pdf_file", "Statement PDF file (Twilio media URL variable)"},
 }
@@ -865,8 +866,8 @@ const maxTelegramStatementMessageLen = 3500
 const defaultTelegramStatementMessage = `Hi {customer_name},
 Here is a reminder from {store_name}.
 Your balance due for the period {from_date} to {to_date} is as follows:
-• Previous Balance : ₹{opening_balance}
-• Current Balance : ₹{closing_balance}
+• Previous Balance : {currency}{opening_balance}
+• Current Balance : {currency}{closing_balance}
 Please find the detailed statement attached.
 Thank you.`
 
@@ -890,6 +891,16 @@ func renderTelegramStatementMessage(tmpl string, values map[string]string) strin
 		tmpl = defaultTelegramStatementMessage
 	}
 	out := html.EscapeString(tmpl)
+	// Messages saved before currencies existed hard-code "₹"; show the
+	// business's currency instead (no-op for INR businesses).
+	cur := values["currency"]
+	if strings.TrimSpace(cur) == "" {
+		cur = "₹" // callers that don't pass a currency keep the INR text
+	}
+	if c := strings.TrimSpace(cur); c != "₹" {
+		out = strings.ReplaceAll(out, "₹", html.EscapeString(c)+" ")
+	}
+	out = strings.ReplaceAll(out, "{currency}", html.EscapeString(cur))
 	for _, f := range telegramStatementFields() {
 		out = strings.ReplaceAll(out, "{"+f.Key+"}", html.EscapeString(values[f.Key]))
 	}
@@ -918,11 +929,11 @@ func renderTelegramStatementMessage(tmpl string, values map[string]string) strin
 // formatStatementBalance renders a ledger balance for a message: receivables
 // as plain amounts ("1,250.00"), advances / payables with a Cr suffix
 // ("500.00 Cr") so the text never reads "₹-500.00".
-func formatStatementBalance(v float64) string {
+func formatStatementBalance(m money, v float64) string {
 	if v < -0.005 {
-		return formatINRAmount(-v) + " Cr"
+		return m.Grouped(-v) + " Cr"
 	}
-	return formatINRAmount(math.Abs(v))
+	return m.Grouped(math.Abs(v))
 }
 
 func statementDisplayDate(iso string) string {
@@ -954,15 +965,17 @@ func partyStatementValues(ledger *PartyLedger, business *models.Business, storeD
 	if ledger.Party.PartyType == "vendor" {
 		sales, received = ledger.TotalPurchases, ledger.TotalPaid
 	}
+	m := moneyForUser(ledger.Party.UserID)
 	values := map[string]string{
+		"currency":           currencyPlaceholder(m),
 		"customer_name":      name,
 		"store_name":         storeName,
 		"from_date":          statementDisplayDate(ledger.FromDate),
 		"to_date":            statementDisplayDate(ledger.ToDate),
-		"opening_balance":    formatStatementBalance(ledger.OpeningBalance),
-		"closing_balance":    formatStatementBalance(ledger.ClosingBalance),
-		"total_sales":        formatINRAmount(sales),
-		"total_received":     formatINRAmount(received),
+		"opening_balance":    formatStatementBalance(m, ledger.OpeningBalance),
+		"closing_balance":    formatStatementBalance(m, ledger.ClosingBalance),
+		"total_sales":        m.Grouped(sales),
+		"total_received":     m.Grouped(received),
 		"store_phone":        business.Phone,
 		"statement_pdf_url":  "",
 		"statement_pdf_file": "",

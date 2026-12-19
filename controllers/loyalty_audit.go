@@ -372,7 +372,20 @@ func syncLoyaltyCategories(tx *gorm.DB, userID uuid.UUID, existing, desired []mo
 }
 
 func writeLoyaltyAudit(c *gin.Context, entries []loyaltyAuditEntry) {
+	// Rule texts are built with "₹"; show the business's own currency.
+	m := inrMoney
+	if v, ok := c.Get("user_id"); ok {
+		if userID, ok := v.(uuid.UUID); ok {
+			m = moneyForUser(userID)
+		}
+	}
 	for _, e := range entries {
+		e.Description = localizeRupee(m, e.Description)
+		for k, v := range e.Changes {
+			if s, ok := v.(string); ok {
+				e.Changes[k] = localizeRupee(m, s)
+			}
+		}
 		id := e.EntityID
 		var changes interface{}
 		if len(e.Changes) > 0 {

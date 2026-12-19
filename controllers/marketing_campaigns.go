@@ -108,7 +108,8 @@ var marketingPlaceholders = []marketingPlaceholder{
 	{"valid_until", "Offer valid until"},
 	{"link", "Link (shop / catalogue URL)"},
 	{"loyalty_points", "Customer loyalty points"},
-	{"loyalty_cash", "Customer loyalty cashback (₹)"},
+	{"loyalty_cash", "Customer loyalty cashback (amount)"},
+	{"currency", "Currency (₹, AED, …)"},
 	{"occasion", "Occasion (e.g. Diwali)"},
 }
 
@@ -151,7 +152,9 @@ func marketingValues(camp *models.MarketingCampaign, party *models.Party, busine
 	if f := strings.Fields(name); len(f) > 0 {
 		first = f[0]
 	}
+	cur := moneyForUser(business.UserID)
 	return map[string]string{
+		"currency":       cur.Label(),
 		"customer_name":  name,
 		"first_name":     first,
 		"store_name":     strings.TrimSpace(business.Name),
@@ -162,7 +165,7 @@ func marketingValues(camp *models.MarketingCampaign, party *models.Party, busine
 		"valid_until":    formatMarketingDate(camp.ValidUntil),
 		"link":           strings.TrimSpace(camp.Link),
 		"loyalty_points": strconv.FormatInt(party.LoyaltyPoints, 10),
-		"loyalty_cash":   formatINRAmount(party.LoyaltyCash),
+		"loyalty_cash":   cur.Grouped(party.LoyaltyCash),
 		"occasion":       strings.TrimSpace(camp.OccasionName),
 	}
 }

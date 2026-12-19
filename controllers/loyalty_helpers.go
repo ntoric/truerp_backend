@@ -196,7 +196,7 @@ func ComputeLoyaltyCashRedemption(settings *models.LoyaltySettings, party *model
 		return 0, errLoyaltyExcluded
 	}
 	if settings.MinRedeemAmount > 0 && amount < settings.MinRedeemAmount {
-		return 0, fmt.Errorf("minimum ₹%.2f cashback required to redeem", settings.MinRedeemAmount)
+		return 0, fmt.Errorf("minimum %s cashback required to redeem", moneyForUser(settings.UserID).Text(settings.MinRedeemAmount))
 	}
 	if party.LoyaltyCash+0.001 < amount {
 		return 0, errors.New("insufficient loyalty cashback balance")

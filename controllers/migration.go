@@ -119,6 +119,9 @@ func mbParseAmount(value string) float64 {
 	value = strings.TrimSpace(strings.Trim(value, "\""))
 	value = strings.ReplaceAll(value, "₹", "")
 	value = strings.ReplaceAll(value, "Rs.", "")
+	for _, code := range []string{"AED", "SAR", "OMR", "BHD"} {
+		value = strings.ReplaceAll(value, code, "")
+	}
 	value = strings.ReplaceAll(value, "rs.", "")
 	value = strings.ReplaceAll(value, ",", "")
 	return parseFloat(value)

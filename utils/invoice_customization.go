@@ -50,6 +50,7 @@ func DefaultInvoiceTemplateCustomization() models.InvoiceTemplateCustomization {
 			ShowQRCode:      true,
 			ShowEwayBill:    false,
 		},
+		InvoiceLanguage: models.InvoiceLanguageAuto,
 	}
 }
 
@@ -61,6 +62,11 @@ func ParseInvoiceTemplateCustomization(raw string) models.InvoiceTemplateCustomi
 	_ = json.Unmarshal([]byte(raw), &out)
 	if out.ThemeStyleTags == nil {
 		out.ThemeStyleTags = []string{}
+	}
+	switch out.InvoiceLanguage {
+	case models.InvoiceLanguageEnglish, models.InvoiceLanguageBilingual:
+	default:
+		out.InvoiceLanguage = models.InvoiceLanguageAuto
 	}
 	return out
 }

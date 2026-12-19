@@ -311,6 +311,11 @@ type Invoice struct {
 	OriginalInvoiceNumber string         `json:"original_invoice_number"`                   // Reference to original invoice for debit/credit notes or revised documents
 	OriginalInvoiceDate   *time.Time     `json:"original_invoice_date,omitempty"`           // Date of the original invoice referenced
 	CessTotal             float64        `json:"cess_total" gorm:"default:0"`               // Total GST cess across line items
+	// TaxRegime snapshots the business's regime when the document was saved
+	// (none | gst | vat; empty on legacy rows = none/GST). PlaceOfSupply holds
+	// the GST state code or, under VAT, the region (UAE emirate) code.
+	TaxRegime           string         `json:"tax_regime" gorm:"default:''"`
+	Currency            string         `json:"currency" gorm:"default:'INR'"`             // ISO 4217; INR unless issued under VAT
 	IRN                   string         `json:"irn"`                                       // Invoice Reference Number for e-invoicing
 	EInvoiceStatus        string         `json:"e_invoice_status" gorm:"default:'pending'"` // pending, generated, cancelled
 	EInvoiceGeneratedAt   *time.Time     `json:"e_invoice_generated_at,omitempty"`
@@ -343,6 +348,10 @@ type InvoiceItem struct {
 	IGST        float64    `json:"igst" gorm:"default:0"`
 	CessRate    float64    `json:"cess_rate" gorm:"default:0"`
 	CessAmount  float64    `json:"cess_amount" gorm:"default:0"`
+	// TaxAmount is the line's tax excluding cess (CGST+SGST+IGST, or VAT).
+	TaxAmount float64 `json:"tax_amount" gorm:"default:0"`
+	// TaxCategory is the VAT category: standard | zero_rated | exempt | out_of_scope.
+	TaxCategory string     `json:"tax_category" gorm:"default:''"`
 	Total       float64    `json:"total" gorm:"default:0"`
 	HSNCode     string     `json:"hsn_code"`
 	SACCode     string     `json:"sac_code"`
@@ -1122,6 +1131,11 @@ type PurchaseBill struct {
 	SubTotal          float64    `json:"sub_total" gorm:"default:0"`
 	TaxTotal          float64    `json:"tax_total" gorm:"default:0"`
 	TaxExempt         bool       `json:"tax_exempt" gorm:"default:false"`
+	// ReverseCharge: the supplier charged no tax and the business self-accounts
+	// for it (GST RCM / VAT reverse charge, e.g. imported services).
+	ReverseCharge     bool    `json:"reverse_charge" gorm:"default:false"`
+	TaxRegime         string  `json:"tax_regime" gorm:"default:''"`
+	Currency          string  `json:"currency" gorm:"default:'INR'"`
 	InvoiceDiscount   float64    `json:"invoice_discount" gorm:"default:0"`
 	AdditionalCharges float64    `json:"additional_charges" gorm:"default:0"`
 	// AdditionalChargeItems is the labelled breakdown behind
@@ -1165,6 +1179,7 @@ type PurchaseBillItem struct {
 	Discount    float64    `json:"discount" gorm:"default:0"`
 	TaxRate     float64    `json:"tax_rate" gorm:"default:0"`
 	TaxAmount   float64    `json:"tax_amount" gorm:"default:0"`
+	TaxCategory string     `json:"tax_category" gorm:"default:''"` // VAT: standard | zero_rated | exempt | out_of_scope
 	Total       float64    `json:"total" gorm:"default:0"`
 	MRP         float64    `json:"mrp" gorm:"default:0"`
 	SalePrice   float64    `json:"sale_price" gorm:"default:0"`
@@ -1349,6 +1364,9 @@ type Party struct {
 	Phone          string    `json:"phone"`
 	Email          string    `json:"email"`
 	GSTIN          string    `json:"gstin"`
+	// TRN is the party's VAT registration number (GCC). StateCode holds the
+	// UAE emirate code for VAT businesses.
+	TRN            string  `json:"trn"`
 	Address        string    `json:"address"`
 	City           string    `json:"city"`
 	State          string    `json:"state"`
@@ -2182,6 +2200,9 @@ type Product struct {
 	MinStock             float64          `json:"min_stock" gorm:"default:0"`
 	TaxRate              float64          `json:"tax_rate" gorm:"default:0"`
 	GstEnabled           bool             `json:"gst_enabled" gorm:"default:false"`
+	// TaxCategory is the item's VAT treatment: standard (default) |
+	// zero_rated | exempt | out_of_scope. Ignored under GST.
+	TaxCategory          string           `json:"tax_category" gorm:"default:''"`
 	ItemType             string           `json:"item_type" gorm:"default:'product'"`
 	LowStockAlert        bool             `json:"low_stock_alert" gorm:"default:true"`
 	HSNCode              string           `json:"hsn_code"`
@@ -2845,6 +2866,8 @@ type Quotation struct {
 	IsInterState          bool               `json:"is_inter_state" gorm:"default:false"`
 	PlaceOfSupply         string             `json:"place_of_supply"`
 	ReverseCharge         bool               `json:"reverse_charge" gorm:"default:false"`
+	TaxRegime             string             `json:"tax_regime" gorm:"default:''"`
+	Currency              string             `json:"currency" gorm:"default:'INR'"`
 	Signature             string             `json:"signature"`
 	ConvertedToInvoiceID  *uuid.UUID         `json:"converted_to_invoice_id" gorm:"type:uuid"`
 	ConvertedAt           *time.Time         `json:"converted_at,omitempty"`
@@ -2871,6 +2894,8 @@ type QuotationItem struct {
 	CGST        float64    `json:"cgst" gorm:"default:0"`
 	SGST        float64    `json:"sgst" gorm:"default:0"`
 	IGST        float64    `json:"igst" gorm:"default:0"`
+	TaxAmount   float64    `json:"tax_amount" gorm:"default:0"`
+	TaxCategory string     `json:"tax_category" gorm:"default:''"`
 	Total       float64    `json:"total" gorm:"default:0"`
 	HSNCode     string     `json:"hsn_code"`
 	SACCode     string     `json:"sac_code"`

@@ -605,8 +605,9 @@ func GetPartyLedgerPDF(c *gin.Context) {
 
 func esc(s string) string { return html.EscapeString(s) }
 
-func fmtINR(v float64) string {
-	return fmt.Sprintf("₹%.2f", v)
+// fmtMoney renders an amount with the currency symbol ("₹12.50" for INR).
+func fmtMoney(m money, v float64) string {
+	return m.Text(v)
 }
 
 func partyLedgerFilename(ledger *PartyLedger, ext string) string {
@@ -627,6 +628,7 @@ func partyLedgerFilename(ledger *PartyLedger, ext string) string {
 
 // buildPartyLedgerPDF renders the party statement as an A4 landscape PDF.
 func buildPartyLedgerPDF(ledger *PartyLedger) ([]byte, error) {
+	m := moneyForUser(ledger.Party.UserID)
 	pdf := fpdf.New("L", "mm", "A4", "")
 	pdf.SetMargins(12, 12, 12)
 	pdf.SetAutoPageBreak(true, 14)
@@ -689,7 +691,7 @@ func buildPartyLedgerPDF(ledger *PartyLedger) ([]byte, error) {
 		pdf.CellFormat(cardW-6, 4, sanitizePDFText(card.label), "", 2, "L", false, 0, "")
 		pdf.SetFont("Arial", "B", 12)
 		pdf.SetTextColor(30, 30, 30)
-		pdf.CellFormat(cardW-6, 7, sanitizePDFText(fmtINR(card.value)), "", 0, "L", false, 0, "")
+		pdf.CellFormat(cardW-6, 7, sanitizePDFText(fmtMoney(m, card.value)), "", 0, "L", false, 0, "")
 	}
 	pdf.SetXY(l, cardY+20)
 
@@ -734,12 +736,12 @@ func buildPartyLedgerPDF(ledger *PartyLedger) ([]byte, error) {
 		}
 		credit, debit := "-", "-"
 		if e.Credit > 0 {
-			credit = fmtINR(e.Credit)
+			credit = fmtMoney(m, e.Credit)
 		}
 		if e.Debit > 0 {
-			debit = fmtINR(e.Debit)
+			debit = fmtMoney(m, e.Debit)
 		}
-		values := []string{date, e.Voucher, e.RefNumber, mode, credit, debit, fmtINR(e.Balance), ledgerDueCell(e)}
+		values := []string{date, e.Voucher, e.RefNumber, mode, credit, debit, fmtMoney(m, e.Balance), ledgerDueCell(e)}
 
 		style := ""
 		if special {

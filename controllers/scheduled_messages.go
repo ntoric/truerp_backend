@@ -68,6 +68,7 @@ var scheduledMessagePlaceholders = []marketingPlaceholder{
 	{"store_name", "Store name"},
 	{"store_phone", "Store phone"},
 	{"balance", "Party balance amount (customers / vendors)"},
+	{"currency", "Currency (₹, AED, …)"},
 	{"today", "Today's date"},
 	{"message", "The common message (for WhatsApp template variables)"},
 }
@@ -606,11 +607,13 @@ func scheduledMessageValues(m *models.ScheduledMessage, r *smRecipient, business
 	if f := strings.Fields(name); len(f) > 0 {
 		first = f[0]
 	}
+	cur := moneyForUser(business.UserID)
 	balance := ""
 	if r.Balance != nil {
-		balance = formatINRAmount(math.Abs(*r.Balance))
+		balance = cur.Grouped(math.Abs(*r.Balance))
 	}
 	values := map[string]string{
+		"currency":      cur.Label(),
 		"name":          name,
 		"customer_name": name, // campaign-style alias
 		"first_name":    first,

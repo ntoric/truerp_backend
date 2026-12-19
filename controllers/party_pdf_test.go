@@ -27,14 +27,14 @@ func TestBuildPartiesPDF(t *testing.T) {
 	for i := 0; i < 120; i++ {
 		parties = append(parties, models.Party{Name: "Party ₹ – test", PartyType: "customer", Balance: float64(i*100 - 5000)})
 	}
-	out, err := buildPartiesPDF("Acme", "Category: Retail", parties)
+	out, err := buildPartiesPDF("Acme", "Category: Retail", parties, inrMoney)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.HasPrefix(out, []byte("%PDF")) {
 		t.Fatal("output is not a PDF")
 	}
-	if _, err := buildPartiesPDF("", "", nil); err != nil {
+	if _, err := buildPartiesPDF("", "", nil, inrMoney); err != nil {
 		t.Fatalf("empty list: %v", err)
 	}
 }

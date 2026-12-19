@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 	"truerp/models"
+	"truerp/tax"
 	"truerp/utils"
 
 	"github.com/gin-gonic/gin"
@@ -474,6 +475,7 @@ func CreatePurchaseBill(c *gin.Context) {
 		Notes                 string                    `json:"notes"`
 		Signature             string                    `json:"signature"`
 		TaxExempt             bool                      `json:"tax_exempt"`
+		ReverseCharge         bool                      `json:"reverse_charge"`
 		InvoiceDiscount       float64                   `json:"invoice_discount"`
 		AdditionalCharges     float64                   `json:"additional_charges"`
 		AdditionalChargeItems []models.AdditionalCharge `json:"additional_charge_items"`
@@ -487,6 +489,7 @@ func CreatePurchaseBill(c *gin.Context) {
 			UnitPrice     models.FlexibleFloat `json:"unit_price"`
 			Discount      models.FlexibleFloat `json:"discount"`
 			TaxRate       models.FlexibleFloat `json:"tax_rate"`
+			TaxCategory   string               `json:"tax_category"`
 			MRP           models.FlexibleFloat `json:"mrp"`
 			SalePrice     models.FlexibleFloat `json:"sale_price"`
 			HSNCode       string               `json:"hsn_code"`
@@ -631,25 +634,22 @@ func CreatePurchaseBill(c *gin.Context) {
 		bill.BalanceDue = 0
 	}
 
+	purchaseCtx, purchaseSettings := purchaseTaxContext(userID, input.ReverseCharge)
+	bill.TaxRegime = purchaseSettings.Regime
+	bill.Currency = tax.CurrencyFor(tax.ParseRegime(purchaseSettings.Regime), purchaseSettings.Country)
+	bill.ReverseCharge = input.ReverseCharge
 	var subTotal, taxTotal float64
 	for _, item := range input.Items {
 		qty := item.Quantity.Float64()
 		unitPrice := item.UnitPrice.Float64()
 		discount := item.Discount.Float64()
-		taxRate := item.TaxRate.Float64()
-		if input.TaxExempt {
-			taxRate = 0
-		}
 		if qty <= 0 {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Item quantity must be greater than 0"})
 			return
 		}
 
-		itemTotal := unitPrice * qty
-		itemDiscount := itemTotal * (discount / 100)
-		taxable := itemTotal - itemDiscount
-		taxAmount := taxable * (taxRate / 100)
-		total := taxable + taxAmount
+		lr := purchaseLineTax(purchaseCtx, input.TaxExempt, qty, unitPrice, discount, item.TaxRate.Float64(), item.TaxCategory)
+		itemTotal, taxRate, taxAmount, total := lr.Gross, lr.TaxRate, lr.Tax, lr.Total
 
 		bill.Items = append(bill.Items, models.PurchaseBillItem{
 			ID:            uuid.New(),
@@ -663,6 +663,7 @@ func CreatePurchaseBill(c *gin.Context) {
 			Discount:      discount,
 			TaxRate:       taxRate,
 			TaxAmount:     taxAmount,
+			TaxCategory:   lr.Category,
 			Total:         total,
 			MRP:           item.MRP.Float64(),
 			SalePrice:     item.SalePrice.Float64(),
@@ -930,6 +931,7 @@ func UpdatePurchaseBill(c *gin.Context) {
 		Notes                 string                    `json:"notes"`
 		Signature             string                    `json:"signature"`
 		TaxExempt             bool                      `json:"tax_exempt"`
+		ReverseCharge         bool                      `json:"reverse_charge"`
 		InvoiceDiscount       float64                   `json:"invoice_discount"`
 		AdditionalCharges     float64                   `json:"additional_charges"`
 		AdditionalChargeItems []models.AdditionalCharge `json:"additional_charge_items"`
@@ -942,6 +944,7 @@ func UpdatePurchaseBill(c *gin.Context) {
 			UnitPrice     models.FlexibleFloat `json:"unit_price"`
 			Discount      models.FlexibleFloat `json:"discount"`
 			TaxRate       models.FlexibleFloat `json:"tax_rate"`
+			TaxCategory   string               `json:"tax_category"`
 			MRP           models.FlexibleFloat `json:"mrp"`
 			SalePrice     models.FlexibleFloat `json:"sale_price"`
 			HSNCode       string               `json:"hsn_code"`
@@ -1126,22 +1129,25 @@ func UpdatePurchaseBill(c *gin.Context) {
 			}
 		}
 
+		// Edits keep the regime the bill was entered under.
+		purchaseCtx, _ := purchaseTaxContext(userID, input.ReverseCharge)
+		if tax.ParseRegime(bill.TaxRegime) != tax.ParseRegime(string(purchaseCtx.Regime)) {
+			if tax.ParseRegime(bill.TaxRegime) == tax.RegimeVAT {
+				purchaseCtx.Regime = tax.RegimeVAT
+			} else {
+				purchaseCtx = tax.Context{Regime: tax.RegimeGST, GSTScheme: tax.GSTRegular, ReverseCharge: input.ReverseCharge}
+			}
+		}
+		bill.ReverseCharge = input.ReverseCharge
 		var subTotal, taxTotal float64
 		bill.Items = nil
 		for _, item := range input.Items {
 			qty := item.Quantity.Float64()
 			unitPrice := item.UnitPrice.Float64()
 			discount := item.Discount.Float64()
-			taxRate := item.TaxRate.Float64()
-			if input.TaxExempt {
-				taxRate = 0
-			}
 
-			itemTotal := unitPrice * qty
-			itemDiscount := itemTotal * (discount / 100)
-			taxable := itemTotal - itemDiscount
-			taxAmount := taxable * (taxRate / 100)
-			total := taxable + taxAmount
+			lr := purchaseLineTax(purchaseCtx, input.TaxExempt, qty, unitPrice, discount, item.TaxRate.Float64(), item.TaxCategory)
+			itemTotal, taxRate, taxAmount, total := lr.Gross, lr.TaxRate, lr.Tax, lr.Total
 
 			// Restore product_id for new-item lines whose product was already
 			// created on a previous save (matched by client_item_ref). This keeps
@@ -1167,6 +1173,7 @@ func UpdatePurchaseBill(c *gin.Context) {
 				Discount:      discount,
 				TaxRate:       taxRate,
 				TaxAmount:     taxAmount,
+				TaxCategory:   lr.Category,
 				Total:         total,
 				MRP:           item.MRP.Float64(),
 				SalePrice:     item.SalePrice.Float64(),
@@ -1402,6 +1409,8 @@ func GeneratePurchaseBillPDF(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Purchase bill not found"})
 		return
 	}
+	m := moneyForDoc(bill.Currency, userID)
+	vendorIDLabel, vendorID := partyTaxID(m, bill.Party.GSTIN, bill.Party.TRN)
 
 	html := fmt.Sprintf(`<!DOCTYPE html>
 <html>
@@ -1450,7 +1459,7 @@ func GeneratePurchaseBillPDF(c *gin.Context) {
 			<strong>%s</strong><br>
 			%s<br>
 			%s<br>
-			GSTIN: %s
+			%s: %s
 		</div>
 	</div>
 	<div class="section">
@@ -1459,7 +1468,7 @@ func GeneratePurchaseBillPDF(c *gin.Context) {
 			<div class="info-item"><span class="info-label">Bill Date:</span> %s</div>
 			<div class="info-item"><span class="info-label">Due Date:</span> %s</div>
 			<div class="info-item"><span class="info-label">Status:</span> %s</div>
-			<div class="info-item"><span class="info-label">Balance Due:</span> ₹%.2f</div>
+			<div class="info-item"><span class="info-label">Balance Due:</span> %s</div>
 		</div>
 	</div>
 	<div class="section">
@@ -1479,11 +1488,11 @@ func GeneratePurchaseBillPDF(c *gin.Context) {
 		</table>
 	</div>
 	<div class="totals">
-		<div class="total-row"><span class="total-label">Sub Total:</span><span class="total-value">₹%.2f</span></div>
-		<div class="total-row"><span class="total-label">Tax Total:</span><span class="total-value">₹%.2f</span></div>
+		<div class="total-row"><span class="total-label">Sub Total:</span><span class="total-value">%s</span></div>
+		<div class="total-row"><span class="total-label">Tax Total:</span><span class="total-value">%s</span></div>
 		%s
-		<div class="total-row grand-total"><span class="total-label">Grand Total:</span><span class="total-value">₹%.2f</span></div>
-		<div class="total-row"><span class="total-label">Paid Amount:</span><span class="total-value">₹%.2f</span></div>
+		<div class="total-row grand-total"><span class="total-label">Grand Total:</span><span class="total-value">%s</span></div>
+		<div class="total-row"><span class="total-label">Paid Amount:</span><span class="total-value">%s</span></div>
 	</div>
 	<div class="footer">
 		<div class="section-title">Notes</div>
@@ -1500,7 +1509,7 @@ func GeneratePurchaseBillPDF(c *gin.Context) {
 		bill.Party.Name,
 		bill.Party.Address,
 		fmt.Sprintf("%s, %s - %s", bill.Party.City, bill.Party.State, bill.Party.Pincode),
-		bill.Party.GSTIN,
+		vendorIDLabel, vendorID,
 		bill.BillDate.Format("02-01-2006"),
 		func() string {
 			if bill.DueDate != nil {
@@ -1509,7 +1518,7 @@ func GeneratePurchaseBillPDF(c *gin.Context) {
 			return "N/A"
 		}(),
 		strings.ToUpper(bill.Status),
-		bill.BalanceDue,
+		m.Text(bill.BalanceDue),
 		func() string {
 			var rows string
 			for _, item := range bill.Items {
@@ -1517,25 +1526,25 @@ func GeneratePurchaseBillPDF(c *gin.Context) {
 					<td>%s</td>
 					<td>%.2f</td>
 					<td>%s</td>
-					<td>₹%.2f</td>
+					<td>%s</td>
 					<td>%.2f%%</td>
-					<td>₹%.2f</td>
-				</tr>`, item.Description, item.Quantity, item.Unit, item.UnitPrice, item.TaxRate, item.Total)
+					<td>%s</td>
+				</tr>`, item.Description, item.Quantity, item.Unit, m.Text(item.UnitPrice), item.TaxRate, m.Text(item.Total))
 			}
 			return rows
 		}(),
-		bill.SubTotal,
-		bill.TaxTotal,
+		m.Text(bill.SubTotal),
+		m.Text(bill.TaxTotal),
 		func() string {
 			var sb strings.Builder
 			if bill.InvoiceDiscount > 0 {
-				sb.WriteString(fmt.Sprintf(`<div class="total-row"><span class="total-label">Discount:</span><span class="total-value">-₹%.2f</span></div>`, bill.InvoiceDiscount))
+				sb.WriteString(fmt.Sprintf(`<div class="total-row"><span class="total-label">Discount:</span><span class="total-value">-%s</span></div>`, m.Text(bill.InvoiceDiscount)))
 			}
-			sb.WriteString(additionalChargeRowsHTML(bill.AdditionalChargeItems, bill.AdditionalCharges))
+			sb.WriteString(additionalChargeRowsHTML(bill.AdditionalChargeItems, bill.AdditionalCharges, m))
 			return sb.String()
 		}(),
-		bill.TotalAmount,
-		bill.PaidAmount,
+		m.Text(bill.TotalAmount),
+		m.Text(bill.PaidAmount),
 		bill.Notes,
 		signatureBlockHTML(bill.Signature),
 	)
@@ -1545,6 +1554,7 @@ func GeneratePurchaseBillPDF(c *gin.Context) {
 }
 
 func buildPurchaseBillPDF(bill *models.PurchaseBill) ([]byte, error) {
+	m := moneyForDoc(bill.Currency, bill.UserID)
 	pdf := fpdf.New("P", "mm", "A4", "")
 	pdf.AddPage()
 	pdf.SetAutoPageBreak(true, 15)
@@ -1600,7 +1610,8 @@ func buildPurchaseBillPDF(bill *models.PurchaseBill) ([]byte, error) {
 	pdf.Cell(0, 5, sanitizePDFText(cityState))
 	pdf.Ln(5)
 	pdf.SetX(14)
-	pdf.Cell(0, 5, "GSTIN: "+sanitizePDFText(bill.Party.GSTIN))
+	vendorIDLabel, vendorID := partyTaxID(m, bill.Party.GSTIN, bill.Party.TRN)
+	pdf.Cell(0, 5, vendorIDLabel+": "+sanitizePDFText(vendorID))
 	pdf.Ln(20)
 
 	// Invoice Details
@@ -1624,7 +1635,7 @@ func buildPurchaseBillPDF(bill *models.PurchaseBill) ([]byte, error) {
 	pdf.Cell(0, 6, strings.ToUpper(bill.Status))
 	pdf.Ln(6)
 	pdf.Cell(60, 6, "Balance Due:")
-	pdf.Cell(0, 6, fmt.Sprintf("Rs. %.2f", bill.BalanceDue))
+	pdf.Cell(0, 6, m.PDF(bill.BalanceDue))
 	pdf.Ln(12)
 
 	// Items Table
@@ -1659,9 +1670,9 @@ func buildPurchaseBillPDF(bill *models.PurchaseBill) ([]byte, error) {
 		pdf.Cell(70, 3, sanitizePDFText(item.Description))
 		pdf.Cell(20, 3, fmt.Sprintf("%.2f", item.Quantity))
 		pdf.Cell(20, 3, sanitizePDFText(item.Unit))
-		pdf.Cell(25, 3, fmt.Sprintf("Rs. %.2f", item.UnitPrice))
+		pdf.Cell(25, 3, m.PDF(item.UnitPrice))
 		pdf.Cell(25, 3, fmt.Sprintf("%.2f%%", item.TaxRate))
-		pdf.Cell(30, 3, fmt.Sprintf("Rs. %.2f", item.Total))
+		pdf.Cell(30, 3, m.PDF(item.Total))
 		pdf.Ln(7)
 	}
 	pdf.Ln(5)
@@ -1671,35 +1682,35 @@ func buildPurchaseBillPDF(bill *models.PurchaseBill) ([]byte, error) {
 	pdf.SetTextColor(80, 80, 80)
 	pdf.Cell(140, 6, "")
 	pdf.Cell(30, 6, "Sub Total:")
-	pdf.Cell(0, 6, fmt.Sprintf("Rs. %.2f", bill.SubTotal))
+	pdf.Cell(0, 6, m.PDF(bill.SubTotal))
 	pdf.Ln(6)
 	pdf.Cell(140, 6, "")
 	pdf.Cell(30, 6, "Tax Total:")
-	pdf.Cell(0, 6, fmt.Sprintf("Rs. %.2f", bill.TaxTotal))
+	pdf.Cell(0, 6, m.PDF(bill.TaxTotal))
 	pdf.Ln(6)
 	if bill.InvoiceDiscount > 0 {
 		pdf.Cell(140, 6, "")
 		pdf.Cell(30, 6, "Discount:")
-		pdf.Cell(0, 6, fmt.Sprintf("-Rs. %.2f", bill.InvoiceDiscount))
+		pdf.Cell(0, 6, "-"+m.PDF(bill.InvoiceDiscount))
 		pdf.Ln(6)
 	}
 	for _, charge := range additionalChargeRows(bill.AdditionalChargeItems, bill.AdditionalCharges) {
 		pdf.Cell(140, 6, "")
 		pdf.Cell(30, 6, sanitizePDFText(truncateString(charge.Label, 18))+":")
-		pdf.Cell(0, 6, fmt.Sprintf("Rs. %.2f", charge.Amount))
+		pdf.Cell(0, 6, m.PDF(charge.Amount))
 		pdf.Ln(6)
 	}
 	pdf.SetFont("Arial", "B", 12)
 	pdf.SetTextColor(37, 99, 235)
 	pdf.Cell(140, 8, "")
 	pdf.Cell(30, 8, "Grand Total:")
-	pdf.Cell(0, 8, fmt.Sprintf("Rs. %.2f", bill.TotalAmount))
+	pdf.Cell(0, 8, m.PDF(bill.TotalAmount))
 	pdf.Ln(8)
 	pdf.SetFont("Arial", "", 10)
 	pdf.SetTextColor(80, 80, 80)
 	pdf.Cell(140, 6, "")
 	pdf.Cell(30, 6, "Paid Amount:")
-	pdf.Cell(0, 6, fmt.Sprintf("Rs. %.2f", bill.PaidAmount))
+	pdf.Cell(0, 6, m.PDF(bill.PaidAmount))
 	pdf.Ln(12)
 
 	// Notes
@@ -2168,8 +2179,9 @@ func labelConfigToA4Layout(config LabelConfig) A4LabelSheetLayout {
 func generateLabelsHTML(bill models.PurchaseBill, itemQuantities map[string]float64, config LabelConfig, screenPreview bool) string {
 	items := collectPurchaseLabelItems(bill, itemQuantities)
 	brand := labelBrandForUser(bill.UserID)
+	labelMoney := moneyForUser(bill.UserID)
 	if isThermalLabelPaperSize(config.PaperSize) {
-		return generateThermalPurchaseLabelsHTML(bill.BillNumber, items, config.PaperSize, brand)
+		return generateThermalPurchaseLabelsHTML(bill.BillNumber, items, config.PaperSize, brand, labelMoney)
 	}
 
 	layout := labelConfigToA4Layout(config)
@@ -2187,25 +2199,26 @@ func generateLabelsHTML(bill models.PurchaseBill, itemQuantities map[string]floa
 			ItemCode:  barcodeVal,
 			SalePrice: item.SalePrice,
 			MRP:       item.MRP,
+			Money:     labelMoney,
 		}, a4Size, false))
 	}
 
 	return buildA4LabelsSheetDocument("Labels - "+bill.BillNumber, labelHTMLs, layout, config.StartPosition, screenPreview)
 }
 
-func generateThermalPurchaseLabelsHTML(billNumber string, items []models.PurchaseBillItem, paperSize string, brand string) string {
+func generateThermalPurchaseLabelsHTML(billNumber string, items []models.PurchaseBillItem, paperSize string, brand string, m money) string {
 	size := getBarcodeLabelSize(paperSize)
 	compact := paperSize == "1inch" || paperSize == "1.5inch"
 
 	var labelsHTML strings.Builder
 	for _, item := range items {
-		labelsHTML.WriteString(generateThermalPurchaseLabel(item, size, compact, brand))
+		labelsHTML.WriteString(generateThermalPurchaseLabel(item, size, compact, brand, m))
 	}
 
 	return wrapBarcodeLabelDocument("Labels - "+billNumber, barcodeLabelPageCSS(size), labelsHTML.String())
 }
 
-func generateThermalPurchaseLabel(item models.PurchaseBillItem, size BarcodeLabelSize, compact bool, brand string) string {
+func generateThermalPurchaseLabel(item models.PurchaseBillItem, size BarcodeLabelSize, compact bool, brand string, m money) string {
 	_ = compact
 	barcodeVal := strings.TrimSpace(item.ItemCode)
 	if barcodeVal == "" {
@@ -2223,7 +2236,7 @@ func generateThermalPurchaseLabel(item models.PurchaseBillItem, size BarcodeLabe
 	}
 	mrpCell := ""
 	if mrp > 0 {
-		mrpCell = fmt.Sprintf(`<span class="product-mrp">MRP: ₹%.2f</span>`, mrp)
+		mrpCell = fmt.Sprintf(`<span class="product-mrp">%s: %s</span>`, labelMRPName(m), m.Text(mrp))
 	}
 
 	return fmt.Sprintf(`<div class="label">
@@ -2234,11 +2247,11 @@ func generateThermalPurchaseLabel(item models.PurchaseBillItem, size BarcodeLabe
 	<div class="product-name">%s</div>
 	<div class="price-row">
 		%s
-		<span class="product-price">SP: ₹%.2f</span>
+		<span class="product-price">SP: %s</span>
 	</div>
 </div>`, brandCell,
 		barcodeImageHTML(barcodeVal, size.BarcodeW, size.BarcodeH, size.MetaFontPx),
-		name, mrpCell, item.SalePrice)
+		name, mrpCell, m.Text(item.SalePrice))
 }
 
 // ParseBillWithAI uses the store's AI provider to parse a purchase bill/invoice image or PDF

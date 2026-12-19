@@ -45,8 +45,18 @@ func itemGrossAmount(item models.InvoiceItem) float64 {
 	return item.Quantity * item.UnitPrice
 }
 
-// itemTaxableValue is the amount GST is levied on (gross minus discount).
+// itemTaxableValue is the amount tax is levied on. Rows saved with a line
+// total carry it exactly (total minus tax and cess) — under VAT that already
+// includes the apportioned invoice discount; otherwise it is gross minus the
+// line discount.
 func itemTaxableValue(item models.InvoiceItem) float64 {
+	if item.Total != 0 {
+		lineTax := item.TaxAmount
+		if lineTax == 0 {
+			lineTax = item.CGST + item.SGST + item.IGST
+		}
+		return item.Total - lineTax - item.CessAmount
+	}
 	gross := itemGrossAmount(item)
 	return gross - gross*(item.Discount/100)
 }

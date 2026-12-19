@@ -209,7 +209,7 @@ func buildReportEmailPDF(settings models.DailyReportEmailSettings, anchor time.T
 		Label:       labelForPeriod(period, start, end),
 	}
 
-	pdfBytes, err = buildPeriodReportPDF(periodReport)
+	pdfBytes, err = buildPeriodReportPDF(periodReport, moneyForUser(settings.UserID))
 	if err != nil {
 		return "", "", nil, fmt.Errorf("build pdf: %w", err)
 	}
