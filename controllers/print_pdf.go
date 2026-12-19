@@ -113,6 +113,9 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 		if len(idLine) > 0 {
 			pdf.MultiCell(0, 4.8, sanitizePDFText(strings.Join(idLine, "   ")), "", "L", false)
 		}
+		if sos := supplyStateText(business); sos != "" {
+			pdf.MultiCell(0, 4.8, "State of Supply: "+sanitizePDFText(sos), "", "L", false)
+		}
 		if business.Email != "" {
 			pdf.MultiCell(0, 4.8, "Email: "+sanitizePDFText(business.Email), "", "L", false)
 		}

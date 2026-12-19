@@ -244,3 +244,29 @@ func TestInvoicePDFHTMLCompositionDeclarationToggle(t *testing.T) {
 		t.Fatalf("composition declaration missing for settings saved without the key")
 	}
 }
+
+func TestSupplyStateOnBillOfSupply(t *testing.T) {
+	if got := supplyStateText(&models.Business{SupplyStateCode: "33"}); got != "Tamil Nadu (Code: 33)" {
+		t.Errorf("code only: got %q", got)
+	}
+	if got := supplyStateText(&models.Business{SupplyState: "Karnataka"}); got != "Karnataka (Code: 29)" {
+		t.Errorf("name only: got %q", got)
+	}
+	if got := supplyStateText(gstTestBusiness()); got != "" {
+		t.Errorf("unset: got %q, want empty", got)
+	}
+
+	biz := gstTestBusiness()
+	biz.SupplyState, biz.SupplyStateCode = "Tamil Nadu", "33"
+	out := InvoicePDFHTMLWithOptions(gstTestInvoice(), invoicePDFOptions{Business: biz})
+	if !strings.Contains(out, "State of Supply: Tamil Nadu (Code: 33)") {
+		t.Error("bill-of-supply HTML missing state of supply")
+	}
+	if out := InvoicePDFHTMLWithOptions(gstTestInvoice(), invoicePDFOptions{Business: gstTestBusiness()}); strings.Contains(out, "State of Supply:") {
+		t.Error("state of supply should be hidden when not configured")
+	}
+	header := prepareInvoiceData(gstTestInvoice(), *biz, "3inch").Header
+	if !strings.Contains(header, "State of Supply: Tamil Nadu") {
+		t.Errorf("thermal header missing state of supply: %q", header)
+	}
+}

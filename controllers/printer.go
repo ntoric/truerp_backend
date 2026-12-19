@@ -819,6 +819,11 @@ func prepareInvoiceData(invoice models.Invoice, business models.Business, printS
 	sepWeak := thermalSep(cols, '-')
 
 	header := buildThermalBusinessHeader(business, cols, "BILL OF SUPPLY")
+	if sos := supplyStateText(&business); sos != "" {
+		for _, line := range wrapThermalText("State of Supply: "+sos, cols) {
+			header += "\n@C@" + line
+		}
+	}
 
 	docInfo := formatLabelValue("Invoice", invoice.InvoiceNumber, cols)
 	docInfo += "\n" + formatLabelValue("Date", invoice.Date.Format("02-01-2006"), cols)

@@ -77,6 +77,10 @@ func overlayStoreSellerDetails(business *models.Business, store models.Store) {
 	if store.StateCode != "" {
 		business.StateCode = store.StateCode
 	}
+	if store.SupplyState != "" || store.SupplyStateCode != "" {
+		business.SupplyState = store.SupplyState
+		business.SupplyStateCode = store.SupplyStateCode
+	}
 	if store.BankName != "" {
 		business.BankName = store.BankName
 	}
@@ -186,20 +190,22 @@ func UpdateBusiness(c *gin.Context) {
 	// contact; otherwise they update the business profile.
 	if store, ok := requestStore(c); ok {
 		storeUpdates := map[string]interface{}{
-			"name":           input.Name,
-			"address":        input.Address,
-			"city":           input.City,
-			"state":          input.State,
-			"pincode":        input.Pincode,
-			"phone":          input.Phone,
-			"email":          input.Email,
-			"gstin":          input.GSTIN,
-			"pan":            input.PAN,
-			"state_code":     input.StateCode,
-			"bank_name":      input.BankName,
-			"account_number": input.AccountNumber,
-			"ifsc_code":      input.IFSCCode,
-			"upi_id":         input.UPIID,
+			"name":              input.Name,
+			"address":           input.Address,
+			"city":              input.City,
+			"state":             input.State,
+			"pincode":           input.Pincode,
+			"phone":             input.Phone,
+			"email":             input.Email,
+			"gstin":             input.GSTIN,
+			"pan":               input.PAN,
+			"state_code":        input.StateCode,
+			"supply_state":      strings.TrimSpace(input.SupplyState),
+			"supply_state_code": strings.TrimSpace(input.SupplyStateCode),
+			"bank_name":         input.BankName,
+			"account_number":    input.AccountNumber,
+			"ifsc_code":         input.IFSCCode,
+			"upi_id":            input.UPIID,
 		}
 		if err := utils.DB.Model(&store).Updates(storeUpdates).Error; err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update store details"})
@@ -216,6 +222,8 @@ func UpdateBusiness(c *gin.Context) {
 		updates["gstin"] = input.GSTIN
 		updates["pan"] = input.PAN
 		updates["state_code"] = input.StateCode
+		updates["supply_state"] = strings.TrimSpace(input.SupplyState)
+		updates["supply_state_code"] = strings.TrimSpace(input.SupplyStateCode)
 		updates["bank_name"] = input.BankName
 		updates["account_number"] = input.AccountNumber
 		updates["ifsc_code"] = input.IFSCCode

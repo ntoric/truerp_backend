@@ -147,25 +147,29 @@ type User struct {
 
 // Store is a multi-tenant business unit. Operational data is scoped to OwnerUserID.
 type Store struct {
-	ID            uuid.UUID  `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
-	Name          string     `json:"name" gorm:"not null"`
-	Code          string     `json:"code" gorm:"uniqueIndex;not null"`
-	Description   string     `json:"description"`
-	Address       string     `json:"address"`
-	City          string     `json:"city"`
-	State         string     `json:"state"`
-	Pincode       string     `json:"pincode"`
-	Phone         string     `json:"phone"`
-	Email         string     `json:"email"`
-	GSTIN         string     `json:"gstin"`
-	PAN           pii.String `json:"pan"`
-	StateCode     string     `json:"state_code"`
-	BankName      pii.String `json:"bank_name"`
-	AccountNumber pii.String `json:"account_number"`
-	IFSCCode      pii.String `json:"ifsc_code"`
-	UPIID         pii.String `json:"upi_id"`
-	OwnerUserID   uuid.UUID  `json:"owner_user_id" gorm:"type:uuid;not null;uniqueIndex"`
-	IsActive      bool       `json:"is_active" gorm:"default:true"`
+	ID          uuid.UUID  `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
+	Name        string     `json:"name" gorm:"not null"`
+	Code        string     `json:"code" gorm:"uniqueIndex;not null"`
+	Description string     `json:"description"`
+	Address     string     `json:"address"`
+	City        string     `json:"city"`
+	State       string     `json:"state"`
+	Pincode     string     `json:"pincode"`
+	Phone       string     `json:"phone"`
+	Email       string     `json:"email"`
+	GSTIN       string     `json:"gstin"`
+	PAN         pii.String `json:"pan"`
+	StateCode   string     `json:"state_code"`
+	// SupplyState / SupplyStateCode: the store's state of supply, printed on
+	// bills of supply (e.g. "Tamil Nadu" / "33").
+	SupplyState     string     `json:"supply_state"`
+	SupplyStateCode string     `json:"supply_state_code"`
+	BankName        pii.String `json:"bank_name"`
+	AccountNumber   pii.String `json:"account_number"`
+	IFSCCode        pii.String `json:"ifsc_code"`
+	UPIID           pii.String `json:"upi_id"`
+	OwnerUserID     uuid.UUID  `json:"owner_user_id" gorm:"type:uuid;not null;uniqueIndex"`
+	IsActive        bool       `json:"is_active" gorm:"default:true"`
 	// When set by a super admin, desktop clients for this store automatically
 	// download and install available app updates without prompting.
 	ForceUpdate bool `json:"force_update" gorm:"default:false"`
@@ -207,6 +211,8 @@ type Business struct {
 	LogoAspectRatio string     `json:"logo_aspect_ratio" gorm:"default:'square'"`
 	SignatureURL    string     `json:"signature_url"`
 	StateCode       string     `json:"state_code"`
+	SupplyState     string     `json:"supply_state"`
+	SupplyStateCode string     `json:"supply_state_code"`
 	BankName        pii.String `json:"bank_name"`
 	AccountNumber   pii.String `json:"account_number"`
 	IFSCCode        pii.String `json:"ifsc_code"`
@@ -545,8 +551,8 @@ type DailyReport struct {
 	// outstanding on sales invoices dated in this period; Count is the number
 	// of those invoices with a balance due.
 	BalanceToCollect DailyReportMetric `json:"balance_to_collect"`
-	GSTCollected         float64 `json:"gst_collected"`
-	NetCashFlow          float64 `json:"net_cash_flow"`
+	GSTCollected     float64           `json:"gst_collected"`
+	NetCashFlow      float64           `json:"net_cash_flow"`
 	// DailyProfit = net sales − operating expenses (accrual, not cash flow).
 	// Purchases, purchase returns and debit notes are excluded from this figure.
 	DailyProfit float64 `json:"daily_profit"`
@@ -879,7 +885,7 @@ type StockEntry struct {
 	ReferenceID    uuid.UUID      `json:"reference_id" gorm:"type:uuid"` // invoice_id, po_id, etc.
 	ReferenceType  string         `json:"reference_type"`                // invoice, purchase_order, etc.
 	Notes          string         `json:"notes"`
-	Purpose        string         `json:"purpose,omitempty"`             // why stock was consumed (consumption entries)
+	Purpose        string         `json:"purpose,omitempty"`                               // why stock was consumed (consumption entries)
 	ApprovalStatus string         `json:"approval_status" gorm:"default:'approved';index"` // pending, approved, rejected
 	ApprovedBy     *uuid.UUID     `json:"approved_by,omitempty" gorm:"type:uuid"`
 	ApprovedAt     *time.Time     `json:"approved_at,omitempty"`
@@ -909,8 +915,8 @@ type InventoryStock struct {
 	SalePrice   float64   `json:"sale_price" gorm:"default:0"`
 	MRP         float64   `json:"mrp" gorm:"default:0"`
 	LastUpdated time.Time `json:"last_updated"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 // StockDailySnapshot records the opening and closing stock position for a

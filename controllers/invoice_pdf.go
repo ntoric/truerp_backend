@@ -148,6 +148,9 @@ func InvoicePDFHTMLWithOptions(invoice models.Invoice, opts invoicePDFOptions) s
 		if len(idRow) > 0 {
 			lines = append(lines, "<div>"+html.EscapeString(strings.Join(idRow, "    "))+"</div>")
 		}
+		if sos := supplyStateText(biz); sos != "" {
+			lines = append(lines, "<div>State of Supply: "+html.EscapeString(sos)+"</div>")
+		}
 		if biz.Email != "" {
 			lines = append(lines, "<div>Email: "+html.EscapeString(biz.Email)+"</div>")
 		}
