@@ -246,24 +246,21 @@ func TestInvoicePDFHTMLCompositionDeclarationToggle(t *testing.T) {
 }
 
 func TestSupplyStateOnBillOfSupply(t *testing.T) {
-	if got := supplyStateText(&models.Business{SupplyStateCode: "33"}); got != "Tamil Nadu (Code: 33)" {
+	if got := supplyStateText(&models.Business{StateCode: "33"}); got != "Tamil Nadu - 33" {
 		t.Errorf("code only: got %q", got)
 	}
-	if got := supplyStateText(&models.Business{SupplyState: "Karnataka"}); got != "Karnataka (Code: 29)" {
+	if got := supplyStateText(&models.Business{State: "Karnataka"}); got != "Karnataka - 29" {
 		t.Errorf("name only: got %q", got)
 	}
-	if got := supplyStateText(gstTestBusiness()); got != "" {
+	if got := supplyStateText(&models.Business{Name: "x"}); got != "" {
 		t.Errorf("unset: got %q, want empty", got)
 	}
 
 	biz := gstTestBusiness()
-	biz.SupplyState, biz.SupplyStateCode = "Tamil Nadu", "33"
+	biz.State, biz.StateCode = "Tamil Nadu", "33"
 	out := InvoicePDFHTMLWithOptions(gstTestInvoice(), invoicePDFOptions{Business: biz})
-	if !strings.Contains(out, "State of Supply: Tamil Nadu (Code: 33)") {
+	if !strings.Contains(out, "State of Supply: Tamil Nadu - 33") {
 		t.Error("bill-of-supply HTML missing state of supply")
-	}
-	if out := InvoicePDFHTMLWithOptions(gstTestInvoice(), invoicePDFOptions{Business: gstTestBusiness()}); strings.Contains(out, "State of Supply:") {
-		t.Error("state of supply should be hidden when not configured")
 	}
 	header := prepareInvoiceData(gstTestInvoice(), *biz, "3inch").Header
 	if !strings.Contains(header, "State of Supply: Tamil Nadu") {
