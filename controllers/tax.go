@@ -164,7 +164,7 @@ type taxSettingsResponse struct {
 	BusinessState    string             `json:"business_state_code"`
 }
 
-func buildTaxSettingsResponse(userID uuid.UUID, s models.TaxSettings) taxSettingsResponse {
+func buildTaxSettingsResponse(userID uuid.UUID, storeID *uuid.UUID, s models.TaxSettings) taxSettingsResponse {
 	regime := tax.ParseRegime(s.Regime)
 	resp := taxSettingsResponse{
 		Settings:         s,
@@ -173,11 +173,11 @@ func buildTaxSettingsResponse(userID uuid.UUID, s models.TaxSettings) taxSetting
 		CompositionRates: tax.CompositionRates,
 	}
 	resp.CurrencySymbol = tax.CurrencySymbol(resp.Currency)
-	var b models.Business
-	if utils.DB.Select("gstin", "state_code").Where("user_id = ?", userID).First(&b).Error == nil {
-		resp.BusinessGSTIN = b.GSTIN
-		resp.BusinessState = b.StateCode
-	}
+	// GST registration as printed on documents: the active store's, else
+	// the business profile's.
+	seller := resolveSellerBusiness(userID, storeID)
+	resp.BusinessGSTIN = seller.GSTIN
+	resp.BusinessState = seller.StateCode
 	switch regime {
 	case tax.RegimeVAT:
 		if p, ok := tax.ProfileFor(s.Country); ok {
@@ -199,7 +199,7 @@ func buildTaxSettingsResponse(userID uuid.UUID, s models.TaxSettings) taxSetting
 // (currency, labels) every billing screen needs.
 func GetTaxSettings(c *gin.Context) {
 	userID := c.MustGet("user_id").(uuid.UUID)
-	c.JSON(http.StatusOK, buildTaxSettingsResponse(userID, loadTaxSettings(userID)))
+	c.JSON(http.StatusOK, buildTaxSettingsResponse(userID, taxStoreID(c), loadTaxSettings(userID)))
 }
 
 // GetTaxProfiles lists supported VAT countries.
@@ -217,6 +217,36 @@ type taxSettingsInput struct {
 	Region              string     `json:"region"`
 	VATRate             *float64   `json:"vat_rate"`
 	EffectiveFrom       *time.Time `json:"effective_from"`
+	// GST registration lives with the other tax settings; it is stored on
+	// the business profile (printed on invoices). Omitted = unchanged.
+	GSTIN     *string `json:"gstin"`
+	StateCode *string `json:"state_code"`
+}
+
+// normalizeGSTRegistration validates the GSTIN / state code sent with the
+// tax settings, deriving the state code from the GSTIN when not given.
+func normalizeGSTRegistration(in *taxSettingsInput) string {
+	if in.GSTIN != nil {
+		g := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(*in.GSTIN), " ", ""))
+		if g != "" && !utils.ValidateGSTIN(g) {
+			return "Enter a valid 15-character GSTIN"
+		}
+		in.GSTIN = &g
+		if g != "" && (in.StateCode == nil || strings.TrimSpace(*in.StateCode) == "") {
+			code := utils.GetStateCodeFromGSTIN(g)
+			in.StateCode = &code
+		}
+	}
+	if in.StateCode != nil {
+		code := strings.TrimSpace(*in.StateCode)
+		if code != "" {
+			if _, ok := utils.StateCodes[code]; !ok {
+				return "Enter a valid GST state code (e.g. 27)"
+			}
+		}
+		in.StateCode = &code
+	}
+	return ""
 }
 
 // validateTaxSettings normalises input into s, returning a user-facing error.
@@ -255,10 +285,12 @@ func validateTaxSettings(userID uuid.UUID, in taxSettingsInput, s *models.TaxSet
 				s.CompositionFrom = &now
 			}
 		}
-		var b models.Business
-		if utils.DB.Select("gstin").Where("user_id = ?", userID).First(&b).Error == nil && strings.TrimSpace(b.GSTIN) != "" {
-			if !utils.ValidateGSTIN(b.GSTIN) {
-				return "The GSTIN in your business profile is not valid. Fix it before enabling GST."
+		if in.GSTIN == nil { // not sent: check the stored one
+			var b models.Business
+			if utils.DB.Select("gstin").Where("user_id = ?", userID).First(&b).Error == nil && strings.TrimSpace(b.GSTIN) != "" {
+				if !utils.ValidateGSTIN(b.GSTIN) {
+					return "The saved GSTIN is not valid. Correct it before enabling GST."
+				}
 			}
 		}
 
@@ -319,6 +351,10 @@ func UpdateTaxSettings(c *gin.Context) {
 	if isNew {
 		s = models.TaxSettings{ID: uuid.New(), UserID: userID}
 	}
+	if msg := normalizeGSTRegistration(&in); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		return
+	}
 	if msg := validateTaxSettings(userID, in, &s); msg != "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
 		return
@@ -335,8 +371,25 @@ func UpdateTaxSettings(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save tax settings"})
 		return
 	}
+	if regUpdates := map[string]interface{}{}; in.GSTIN != nil || in.StateCode != nil {
+		if in.GSTIN != nil {
+			regUpdates["gstin"] = *in.GSTIN
+		}
+		if in.StateCode != nil {
+			regUpdates["state_code"] = *in.StateCode
+		}
+		// Same scoping as the business profile: the active store's seller
+		// identity, else the business.
+		if store, ok := requestStore(c); ok {
+			utils.DB.Model(&store).Updates(regUpdates)
+		} else {
+			if _, err := ensureBusinessForUser(userID); err == nil {
+				utils.DB.Model(&models.Business{}).Where("user_id = ?", userID).Updates(regUpdates)
+			}
+		}
+	}
 	forgetMoney(userID)
-	c.JSON(http.StatusOK, buildTaxSettingsResponse(userID, s))
+	c.JSON(http.StatusOK, buildTaxSettingsResponse(userID, taxStoreID(c), s))
 }
 
 // CalculateDocumentTax previews a document's tax under the business's regime,
@@ -540,4 +593,12 @@ func purchaseLineTax(ctx tax.Context, exempt bool, qty, unitPrice, discountPct, 
 		}
 	}
 	return tax.Compute(ctx, []tax.Line{line}).Lines[0]
+}
+
+// taxStoreID is the request's active store, for store-scoped registration.
+func taxStoreID(c *gin.Context) *uuid.UUID {
+	if id, ok := currentStoreID(c); ok {
+		return &id
+	}
+	return nil
 }

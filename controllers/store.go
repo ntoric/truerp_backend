@@ -500,10 +500,14 @@ var validStoreResetScopes = []string{
 	"accounting",
 	"pos",
 	"staff",
-	"gst",
 	"settings",
 	"audit",
 }
+
+// retiredStoreResetScopes are scopes whose data no longer exists ("gst":
+// the legacy tax periods, ITC and filing registers, replaced by the tax
+// module). They are ignored rather than refused.
+var retiredStoreResetScopes = map[string]bool{"gst": true}
 
 type storeResetRequest struct {
 	Scopes []string `json:"scopes"`
@@ -533,6 +537,9 @@ func parseStoreResetScopes(c *gin.Context) (storeResetScopes, error) {
 		scope = strings.TrimSpace(strings.ToLower(scope))
 		if scope == "" {
 			continue
+		}
+		if retiredStoreResetScopes[scope] {
+			continue // accepted from older clients; nothing left to reset
 		}
 		if !valid[scope] {
 			return nil, fmt.Errorf("unknown reset scope: %s", scope)
@@ -1131,21 +1138,6 @@ func wipeStoreOperationalData(tx *gorm.DB, ownerID uuid.UUID, scopes storeResetS
 			return err
 		}
 		if err := wipeStoreScopeModels(tx, ownerID, &models.Account{}); err != nil {
-			return err
-		}
-	}
-
-	if scopes.has("gst") {
-		if err := wipeStoreScopeModels(tx, ownerID,
-			&models.TaxPeriod{},
-			&models.InputTaxCredit{},
-			&models.GSTFilingStatus{},
-			&models.GSTR1Data{},
-			&models.GSTR3BData{},
-			&models.TaxExemption{},
-			&models.TaxRule{},
-			&models.TaxRate{},
-		); err != nil {
 			return err
 		}
 	}

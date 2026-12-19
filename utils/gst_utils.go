@@ -2,7 +2,6 @@ package utils
 
 import (
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -82,19 +81,13 @@ func ValidateGSTIN(gstin string) bool {
 		return false
 	}
 
-	// Validate entity code (13th character)
-	entityCode := gstin[12:13]
-	if !validateEntityCode(entityCode) {
+	// 13th character: registration number for this PAN in the state (1-9, A-Z).
+	if c := gstin[12]; c == '0' {
 		return false
 	}
 
-	// Validate check digit using mod 97 algorithm
-	checkDigit := calculateCheckDigit(gstin[0:14])
-	if checkDigit != gstin[14:15] {
-		return false
-	}
-
-	return true
+	// 14th character is "Z" by default; 15th is the check digit.
+	return calculateCheckDigit(gstin[0:14]) == gstin[14:15]
 }
 
 // validatePAN validates the PAN portion of GSTIN
@@ -104,53 +97,26 @@ func validatePAN(pan string) bool {
 	return matched
 }
 
-// validateEntityCode validates the entity code (13th character of GSTIN)
-func validateEntityCode(code string) bool {
-	// Valid entity codes: P (Proprietorship), C (Company), F (Firm), H (HUF), etc.
-	validCodes := map[string]bool{
-		"P": true, // Proprietorship
-		"C": true, // Company
-		"F": true, // Firm
-		"H": true, // HUF
-		"A": true, // AOP
-		"T": true, // Trust
-		"B": true, // Body of Individuals
-		"L": true, // Local Authority
-		"J": true, // Artificial Juridical Person
-		"G": true, // Government
-		"Z": true, // Others
-	}
-	return validCodes[code]
-}
+const gstinCharset = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
-// calculateCheckDigit calculates the check digit for GSTIN using mod 97 algorithm
-func calculateCheckDigit(gstinWithoutCheckDigit string) string {
-	// Convert characters to their ASCII values
-	var sum int
-	for i, char := range gstinWithoutCheckDigit {
-		var value int
-		if char >= '0' && char <= '9' {
-			value = int(char - '0')
-		} else if char >= 'A' && char <= 'Z' {
-			value = int(char - 'A' + 10)
+// calculateCheckDigit computes the GSTIN check character with the official
+// mod-36 algorithm: weights alternate 1, 2; each product contributes its
+// quotient and remainder by 36.
+func calculateCheckDigit(first14 string) string {
+	sum := 0
+	for i, ch := range first14 {
+		v := strings.IndexRune(gstinCharset, ch)
+		if v < 0 {
+			return ""
 		}
-
-		// Apply weight based on position
-		if i%2 == 0 {
-			sum += value
-		} else {
-			sum += value * 2
+		factor := 1
+		if i%2 == 1 {
+			factor = 2
 		}
+		p := v * factor
+		sum += p/36 + p%36
 	}
-
-	// Calculate check digit
-	remainder := sum % 36
-	checkDigit := strconv.Itoa(remainder)
-	if remainder >= 10 {
-		checkDigit = string(rune('A' + remainder - 10))
-	}
-
-	return checkDigit
+	return string(gstinCharset[(36-sum%36)%36])
 }
 
 // GetStateCodeFromGSTIN extracts the state code from GSTIN

@@ -353,3 +353,24 @@ func TestGSTTaxSummary(t *testing.T) {
 		t.Fatalf("composition summary: %+v", comp)
 	}
 }
+
+func TestTaxSettingsOwnGSTRegistration(t *testing.T) {
+	db, userID := setupTaxTestDB(t)
+	if rec := saveTaxSettings(t, userID, map[string]any{"regime": "gst", "gstin": "27AAPFU0939F1ZW"}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad GSTIN accepted: %d", rec.Code)
+	}
+	rec := saveTaxSettings(t, userID, map[string]any{"regime": "gst", "gstin": " 27aapfu0939f1zv "})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", rec.Code, rec.Body.String())
+	}
+	var biz models.Business
+	db.Where("user_id = ?", userID).First(&biz)
+	if biz.GSTIN != "27AAPFU0939F1ZV" || biz.StateCode != "27" {
+		t.Fatalf("business registration = %q / %q", biz.GSTIN, biz.StateCode)
+	}
+	var body taxSettingsResponse
+	json.Unmarshal(rec.Body.Bytes(), &body)
+	if body.BusinessGSTIN != "27AAPFU0939F1ZV" || body.BusinessState != "27" {
+		t.Fatalf("response registration = %+v", body)
+	}
+}

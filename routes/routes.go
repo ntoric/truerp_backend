@@ -450,35 +450,8 @@ func SetupRoutes(r *gin.Engine) {
 		gst.POST("/ewaybill/generate", controllers.GenerateEWayBill)
 		gst.POST("/ewaybill/cancel", controllers.CancelEWayBill)
 		gst.GET("/ewaybill/history", controllers.GetEWayBillHistory)
-		gst.GET("/hsn-rates", controllers.GetHSNRates)
 		gst.GET("/hsn-search", controllers.SearchHSNCodes)
 
-		// GST Compliance Routes
-		gst.POST("/validate-gstin", controllers.ValidateGSTIN)
-		gst.GET("/state-codes", controllers.GetStateCodes)
-
-		// Tax Period Management
-		gst.POST("/tax-periods", controllers.CreateTaxPeriod)
-		gst.GET("/tax-periods", controllers.GetTaxPeriods)
-		gst.GET("/tax-periods/:id", controllers.GetTaxPeriod)
-		gst.PUT("/tax-periods/:id", controllers.UpdateTaxPeriod)
-
-		// Input Tax Credit (ITC)
-		gst.POST("/itc", controllers.CreateITC)
-		gst.GET("/itc", controllers.GetITC)
-		gst.PUT("/itc/:id/utilize", controllers.UtilizeITC)
-
-		// GST Filing
-		gst.POST("/filing", controllers.RecordGSTFiling)
-		gst.GET("/filing", controllers.GetGSTFilingStatus)
-
-		// GST Portal Exports
-		gst.GET("/export/gstr1", controllers.GenerateGSTR1Export)
-		gst.GET("/export/gstr3b", controllers.GenerateGSTR3BExport)
-
-		// Tax Calculation
-		gst.POST("/calculate", controllers.CalculateTax)
-		gst.POST("/convert-price", controllers.ConvertPrice)
 	}
 
 	// HSN Semantic Search routes (public, no auth required)
@@ -486,29 +459,6 @@ func SetupRoutes(r *gin.Engine) {
 	{
 		hsn.POST("/search", controllers.SearchHSNHandler)
 		hsn.GET("/health", controllers.HSNHealthHandler)
-	}
-
-	// Tax Exemption routes
-	taxExemptions := r.Group("/api/v1/tax-exemptions")
-	taxExemptions.Use(middleware.AuthRequired())
-	{
-		taxExemptions.GET("", controllers.GetTaxExemptions)
-		taxExemptions.POST("", controllers.CreateTaxExemption)
-		taxExemptions.GET("/:id", controllers.GetTaxExemption)
-		taxExemptions.PUT("/:id", controllers.UpdateTaxExemption)
-		taxExemptions.DELETE("/:id", controllers.DeleteTaxExemption)
-	}
-
-	// Tax Rule routes
-	taxRules := r.Group("/api/v1/tax-rules")
-	taxRules.Use(middleware.AuthRequired())
-	{
-		taxRules.GET("", controllers.GetTaxRules)
-		taxRules.POST("", controllers.CreateTaxRule)
-		taxRules.GET("/applicable", controllers.GetApplicableTaxRule)
-		taxRules.GET("/:id", controllers.GetTaxRule)
-		taxRules.PUT("/:id", controllers.UpdateTaxRule)
-		taxRules.DELETE("/:id", controllers.DeleteTaxRule)
 	}
 
 	// Tax module: regime settings (none / GST / VAT), document tax preview
@@ -536,18 +486,6 @@ func SetupRoutes(r *gin.Engine) {
 		zatcaGroup.POST("/documents/:id/retry", controllers.RetryZatcaDocument)
 		zatcaGroup.GET("/documents/:id/xml", controllers.DownloadZatcaXML)
 		zatcaGroup.GET("/invoices/:id", controllers.GetInvoiceZatca)
-	}
-
-	// Tax Rate routes
-	taxRates := r.Group("/api/v1/tax-rates")
-	taxRates.Use(middleware.AuthRequired())
-	{
-		taxRates.GET("", controllers.GetTaxRates)
-		taxRates.POST("", controllers.CreateTaxRate)
-		taxRates.GET("/default", controllers.GetDefaultTaxRate)
-		taxRates.GET("/:id", controllers.GetTaxRate)
-		taxRates.PUT("/:id", controllers.UpdateTaxRate)
-		taxRates.DELETE("/:id", controllers.DeleteTaxRate)
 	}
 
 	// Accounting routes

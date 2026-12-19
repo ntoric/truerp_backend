@@ -174,17 +174,11 @@ POST /purchase/*: purchases.create
 PUT /purchase/*: purchases.update
 DELETE /purchase/*: purchases.delete
 
-GET /gst/hsn-rates: open
 GET /gst/hsn-search: open
-GET /gst/state-codes: open
-POST /gst/validate-gstin: open
-POST /gst/calculate: open
-POST /gst/convert-price: open
 GET /gst/einvoice/*: einvoice.manage gst.read
 GET /gst/ewaybill/*: einvoice.manage gst.read
 * /gst/einvoice/*: einvoice.manage
 * /gst/ewaybill/*: einvoice.manage
-GET /gst/export/*: gst.file
 GET /gst/*: gst.read gst.file
 * /gst/*: gst.file
 
@@ -202,12 +196,6 @@ POST /tax/calculate: open
 GET /tax/summary: gst.read gst.file reports.read
 GET /tax/vat-return: gst.read gst.file
 PUT /tax/settings: settings.update
-GET /tax-exemptions/*: open
-GET /tax-rules/*: open
-GET /tax-rates/*: open
-* /tax-exemptions/*: settings.update
-* /tax-rules/*: settings.update
-* /tax-rates/*: settings.update
 
 GET /accounting/profit-loss: accounting.read reports.profit
 GET /accounting/*: accounting.read accounting.manage

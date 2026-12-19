@@ -279,7 +279,7 @@ func GetTaxReport(c *gin.Context) {
 			COALESCE(SUM(cgst_total), 0) as cgst,
 			COALESCE(SUM(sgst_total), 0) as sgst,
 			COALESCE(SUM(igst_total), 0) as igst,
-			COALESCE(SUM(cgst_total + sgst_total + igst_total), 0) as total_tax,
+			COALESCE(SUM(tax_total), 0) as total_tax,
 			COALESCE(SUM(total_amount), 0) as total_value
 		FROM invoices
 		WHERE user_id = ? AND status IN ('paid', 'sent')

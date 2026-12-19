@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"encoding/json"
 	"fmt"
 	"mime/multipart"
 	"net/http"
@@ -158,11 +159,18 @@ func UpdateBusiness(c *gin.Context) {
 	userID := c.MustGet("user_id").(uuid.UUID)
 
 	var input models.Business
-	if err := c.ShouldBindJSON(&input); err != nil {
+	raw, _ := c.GetRawData()
+	if err := json.Unmarshal(raw, &input); err != nil {
 		fmt.Println("ERROR: Failed to bind JSON:", err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	// GST registration is managed in Settings → Tax; the business form no
+	// longer sends it, so it is only changed when a client includes it.
+	var sent map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &sent)
+	_, sentGSTIN := sent["gstin"]
+	_, sentStateCode := sent["state_code"]
 
 	business, err := ensureBusinessForUser(userID)
 	if err != nil {
@@ -193,13 +201,17 @@ func UpdateBusiness(c *gin.Context) {
 			"pincode":        input.Pincode,
 			"phone":          input.Phone,
 			"email":          input.Email,
-			"gstin":          input.GSTIN,
 			"pan":            input.PAN,
-			"state_code":     input.StateCode,
 			"bank_name":      input.BankName,
 			"account_number": input.AccountNumber,
 			"ifsc_code":      input.IFSCCode,
 			"upi_id":         input.UPIID,
+		}
+		if sentGSTIN {
+			storeUpdates["gstin"] = input.GSTIN
+		}
+		if sentStateCode {
+			storeUpdates["state_code"] = input.StateCode
 		}
 		if err := utils.DB.Model(&store).Updates(storeUpdates).Error; err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update store details"})
@@ -213,9 +225,13 @@ func UpdateBusiness(c *gin.Context) {
 		updates["pincode"] = input.Pincode
 		updates["phone"] = input.Phone
 		updates["email"] = input.Email
-		updates["gstin"] = input.GSTIN
+		if sentGSTIN {
+			updates["gstin"] = input.GSTIN
+		}
 		updates["pan"] = input.PAN
-		updates["state_code"] = input.StateCode
+		if sentStateCode {
+			updates["state_code"] = input.StateCode
+		}
 		updates["bank_name"] = input.BankName
 		updates["account_number"] = input.AccountNumber
 		updates["ifsc_code"] = input.IFSCCode
