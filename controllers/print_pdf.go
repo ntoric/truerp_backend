@@ -606,6 +606,10 @@ func buildInvoiceDocumentPDF(invoice models.Invoice, business *models.Business, 
 		tx.font("", fontSize-2)
 		pdf.SetTextColor(50, 50, 50)
 		tx.multi(rightW, 4.8, tv.words(invoice.TotalAmount), "R")
+		if tx.bilingual {
+			pdf.SetX(rightX)
+			tx.multi(rightW, 4.8, tv.wordsArabic(invoice.TotalAmount), "R")
+		}
 	}
 	rightEnd := pdf.GetY()
 

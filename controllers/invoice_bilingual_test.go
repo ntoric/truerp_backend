@@ -110,6 +110,17 @@ func TestInvoiceLanguageResolution(t *testing.T) {
 	}
 }
 
+func TestInvoiceWordsArabic(t *testing.T) {
+	sa := invoiceTaxView{IsVAT: true, Currency: "SAR"}
+	if got, want := sa.wordsArabic(1150.5), "فقط ألف ومائة وخمسون ريال سعودي وخمسون هللة لا غير"; got != want {
+		t.Fatalf("SAR words = %q, want %q", got, want)
+	}
+	om := invoiceTaxView{IsVAT: true, Currency: "OMR"}
+	if got, want := om.wordsArabic(2.125), "فقط اثنان ريال عماني ومائة وخمسة وعشرون بيسة لا غير"; got != want {
+		t.Fatalf("OMR words = %q, want %q", got, want)
+	}
+}
+
 func TestIndianGSTInvoiceStaysEnglish(t *testing.T) {
 	setupTaxTestDB(t)
 	out, err := buildInvoiceDocumentPDF(gstTestInvoice(), gstTestBusiness(), models.PrintSettings{})
@@ -129,7 +140,7 @@ func TestBilingualInvoiceHTMLLabels(t *testing.T) {
 		Business: gstTestBusiness(),
 		Settings: models.InvoiceSettings{Customization: utils.EncodeInvoiceTemplateCustomization(custom)},
 	})
-	for _, want := range []string{"أصل للمستلم", "رقم الفاتورة", "المبلغ الإجمالي", `dir="rtl"`} {
+	for _, want := range []string{"أصل للمستلم", "رقم الفاتورة", "المبلغ الإجمالي", `dir="rtl"`, "فقط ألف ومائة وثمانون روبية هندية لا غير"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("bilingual HTML missing %q", want)
 		}

@@ -679,6 +679,9 @@ func renderInvoiceBottom(invoice models.Invoice, custom models.InvoiceTemplateCu
 	if custom.InvoiceDetails.ShowAmountInWords {
 		right.WriteString(`<div class="words-label">` + biHTML("Total Amount (in words)", bilingual, " ") + `</div>`)
 		right.WriteString(`<div class="words">` + html.EscapeString(tv.words(invoice.TotalAmount)) + `</div>`)
+		if bilingual {
+			right.WriteString(`<div class="words ar" dir="rtl" lang="ar">` + html.EscapeString(tv.wordsArabic(invoice.TotalAmount)) + `</div>`)
+		}
 	}
 
 	// Authorised signatory: invoice signature image, else business signature.

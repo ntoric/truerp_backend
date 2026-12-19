@@ -254,3 +254,29 @@ func (t *invoicePDFText) truncate(str string, w float64) string {
 	}
 	return ""
 }
+
+// arabicCurrencyUnits names each currency's major and minor unit in Arabic
+// for the amount in words, with minor units per major unit.
+var arabicCurrencyUnits = map[string]struct {
+	major, minor string
+	per          int64
+}{
+	"SAR": {"ريال سعودي", "هللة", 100},
+	"AED": {"درهم إماراتي", "فلس", 100},
+	"OMR": {"ريال عماني", "بيسة", 1000},
+	"BHD": {"دينار بحريني", "فلس", 1000},
+	"INR": {"روبية هندية", "بيسة", 100},
+}
+
+// wordsArabic is the total in Arabic words for the document's currency:
+// "فقط ألف ومائة وخمسون ريال سعودي لا غير".
+func (v invoiceTaxView) wordsArabic(amount float64) string {
+	u, ok := arabicCurrencyUnits[strings.ToUpper(v.Currency)]
+	if !ok {
+		u = arabicCurrencyUnits["INR"]
+		if v.IsVAT {
+			u.major, u.minor = v.Currency, ""
+		}
+	}
+	return arabic.AmountWords(amount, u.per, u.major, u.minor)
+}
