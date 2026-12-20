@@ -288,6 +288,7 @@ func runRawMigrations(db *gorm.DB) {
 	SeedDefaultCategoriesForAllUsers(db)
 	SeedDefaultVendorsForAllUsers(db)
 	migrateWarehouseCodeUnique(db)
+	migrateProductSKUUniqueLive(db)
 	migrateBankAccountSinglePrimary(db)
 	backfillProductGstEnabled(db)
 	BackfillProductPLUs(db)
@@ -572,6 +573,34 @@ func migrateWarehouseCodeUnique(db *gorm.DB) {
 	if !db.Migrator().HasIndex(&models.Warehouse{}, "idx_warehouses_user_code") {
 		if err := db.Migrator().CreateIndex(&models.Warehouse{}, "idx_warehouses_user_code"); err != nil {
 			log.Printf("migrateWarehouseCodeUnique: create idx_warehouses_user_code failed: %v", err)
+		}
+	}
+}
+
+// migrateProductSKUUniqueLive drops the legacy unique indexes on products.sku
+// and product_variants.variant_sku. They also covered soft-deleted rows, so a
+// deleted product's SKU could never be used again. AutoMigrate now creates
+// partial indexes (idx_products_sku_live, idx_product_variants_sku_live) that
+// only apply where deleted_at IS NULL.
+func migrateProductSKUUniqueLive(db *gorm.DB) {
+	for _, name := range []string{"idx_products_sku", "uni_products_sku"} {
+		if err := db.Exec(`DROP INDEX IF EXISTS ` + name).Error; err != nil {
+			log.Printf("migrateProductSKUUniqueLive: drop index %s failed: %v", name, err)
+		}
+	}
+	for _, name := range []string{"idx_product_variants_variant_sku", "uni_product_variants_variant_sku"} {
+		if err := db.Exec(`DROP INDEX IF EXISTS ` + name).Error; err != nil {
+			log.Printf("migrateProductSKUUniqueLive: drop index %s failed: %v", name, err)
+		}
+	}
+	if !db.Migrator().HasIndex(&models.Product{}, "idx_products_sku_live") {
+		if err := db.Migrator().CreateIndex(&models.Product{}, "idx_products_sku_live"); err != nil {
+			log.Printf("migrateProductSKUUniqueLive: create idx_products_sku_live failed: %v", err)
+		}
+	}
+	if !db.Migrator().HasIndex(&models.ProductVariant{}, "idx_product_variants_sku_live") {
+		if err := db.Migrator().CreateIndex(&models.ProductVariant{}, "idx_product_variants_sku_live"); err != nil {
+			log.Printf("migrateProductSKUUniqueLive: create idx_product_variants_sku_live failed: %v", err)
 		}
 	}
 }

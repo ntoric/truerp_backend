@@ -2171,7 +2171,7 @@ type Product struct {
 	ID                   uuid.UUID        `json:"id" gorm:"type:uuid;primary_key;default:(uuid_generate_v4())"`
 	UserID               uuid.UUID        `json:"user_id" gorm:"type:uuid;not null;index;index:idx_products_user_category,priority:1;index:idx_products_user_created,priority:1"`
 	Name                 string           `json:"name" gorm:"not null"`
-	SKU                  string           `json:"sku" gorm:"uniqueIndex"`
+	SKU                  string           `json:"sku" gorm:"uniqueIndex:idx_products_sku_live,where:deleted_at IS NULL"`
 	ItemCode             string           `json:"item_code"`
 	PLU                  string           `json:"plu"` // scale PLU — auto-assigned ascending; editable per product
 	Category             string           `json:"category" gorm:"index:idx_products_user_category,priority:2"`
@@ -2217,7 +2217,7 @@ type ProductVariant struct {
 	ProductID      uuid.UUID      `json:"product_id" gorm:"type:uuid;not null;index"`
 	UserID         uuid.UUID      `json:"user_id" gorm:"type:uuid;not null;index"`
 	VariantName    string         `json:"variant_name" gorm:"not null"`
-	VariantSKU     string         `json:"variant_sku" gorm:"uniqueIndex"`
+	VariantSKU     string         `json:"variant_sku" gorm:"uniqueIndex:idx_product_variants_sku_live,where:deleted_at IS NULL"`
 	VariantBarcode string         `json:"variant_barcode"`
 	Attributes     string         `json:"attributes" gorm:"type:text"` // JSON string for variant attributes (e.g., {"color": "red", "size": "M"})
 	StockQty       float64        `json:"stock_qty" gorm:"default:0"`
