@@ -1618,7 +1618,11 @@ func GetInventoryStocks(c *gin.Context) {
 	fmt.Printf("[DEBUG] GetInventoryStocks - UserID: %s, ProductID: %s, OutletID: %s\n", userID, productID, outletID)
 
 	var stocks []models.InventoryStock
-	query := utils.DB.Model(&models.InventoryStock{}).Where("user_id = ?", userID)
+	// Deleting a product only soft-deletes it, so its stock rows stay behind. Preload
+	// skips soft-deleted products, which left those rows with a blank product; hide them.
+	query := utils.DB.Model(&models.InventoryStock{}).
+		Where("inventory_stocks.user_id = ?", userID).
+		Where("inventory_stocks.product_id IN (SELECT id FROM products WHERE user_id = ? AND deleted_at IS NULL)", userID)
 
 	if productID != "" {
 		query = query.Where("product_id = ?", productID)

@@ -248,6 +248,43 @@ func TestGetInventoryStocksSearchAndLegacy(t *testing.T) {
 	}
 }
 
+func TestGetInventoryStocksHidesDeletedProducts(t *testing.T) {
+	db := setupInventoryListTestDB(t)
+	userID := uuid.New()
+	seedInventoryStocks(t, db, userID) // 5 rows for a live product
+
+	gone := models.Product{ID: uuid.New(), UserID: userID, Name: "Gone", SKU: "SKU-GONE"}
+	if err := db.Create(&gone).Error; err != nil {
+		t.Fatalf("create product: %v", err)
+	}
+	orphan := models.InventoryStock{ID: uuid.New(), UserID: userID, ProductID: gone.ID, OutletID: uuid.New(), BatchNo: "12/12/26"}
+	if err := db.Create(&orphan).Error; err != nil {
+		t.Fatalf("create stock: %v", err)
+	}
+	if err := db.Delete(&gone).Error; err != nil {
+		t.Fatalf("soft delete: %v", err)
+	}
+
+	c, rec := newListContext("/inventory/stocks", "?page=1&per_page=25")
+	c.Set("user_id", userID)
+	GetInventoryStocks(c)
+	var body struct {
+		Data  []models.InventoryStock `json:"data"`
+		Total int64                   `json:"total"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body.Total != 5 || len(body.Data) != 5 {
+		t.Fatalf("total=%d rows=%d, want 5/5 (deleted product's stock hidden)", body.Total, len(body.Data))
+	}
+	for _, s := range body.Data {
+		if s.ProductID == gone.ID {
+			t.Fatalf("stock row of deleted product returned")
+		}
+	}
+}
+
 func seedStockTransfers(t *testing.T, db *gorm.DB, userID uuid.UUID) {
 	t.Helper()
 	base := time.Now().AddDate(0, 0, -5)
