@@ -13,6 +13,7 @@ import (
 	"truerp/routes"
 	"truerp/services"
 	"truerp/services/audit"
+	"truerp/telemetry"
 	"truerp/transport"
 	"truerp/utils"
 
@@ -27,6 +28,11 @@ func main() {
 		log.Println("WARNING: JWT_SECRET is not set; using insecure default. Set JWT_SECRET in production.")
 	}
 	utils.ConfigureSessionTokenTTL(24 * time.Hour)
+
+	// Optional OpenTelemetry export (SigNoz). Idle unless configured via
+	// OTEL_* env vars or Developer Settings → Observability (applied below,
+	// once the DB is up); errors never stop the server.
+	telemetry.Setup()
 
 	utils.InitDatabase()
 
@@ -46,8 +52,12 @@ func main() {
 	go func() {
 		<-sigCh
 		audit.Shutdown()
+		telemetry.Shutdown(5 * time.Second)
 		os.Exit(0)
 	}()
+
+	// Saved Developer Settings → Observability override the env config.
+	controllers.ApplySavedObservabilitySettings()
 
 	controllers.EnsureDefaultSuperAdmin()
 	controllers.EnsureStoresMigrated()
@@ -102,6 +112,7 @@ func main() {
 
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.Default()
+	r.Use(telemetry.GinMiddleware(), telemetry.ExceptionMiddleware())
 
 	config := cors.DefaultConfig()
 	// Desktop Tauri WebView (local UI) and any web clients call this cloud API cross-origin.

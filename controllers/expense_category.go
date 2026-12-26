@@ -177,14 +177,14 @@ func BulkCreateExpenseCategories(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var existingNames []string
+	var existing []bulkCategoryInput
 	if err := utils.DB.Model(&models.ExpenseCategory{}).
 		Where("user_id = ?", userID).
-		Pluck("name", &existingNames).Error; err != nil {
+		Select("name").Find(&existing).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch expense categories"})
 		return
 	}
-	rows, skipped := planBulkCategories(existingNames, items)
+	rows, skipped := planBulkCategories(existing, items)
 
 	toCreate := make([]models.ExpenseCategory, 0, len(rows))
 	for _, row := range rows {

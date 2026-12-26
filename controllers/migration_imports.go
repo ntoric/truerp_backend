@@ -123,7 +123,8 @@ func importFile(c *gin.Context) ([]byte, error) {
 //
 // Header: Name, Description, Parent Category, Is Active
 // "Parent Category" is matched by name (case-insensitive) within this user's
-// categories; leave blank for a top-level category.
+// top-level categories and makes the row a sub-category; leave blank for a
+// top-level category.
 // -----------------------------------------------------------------------------
 
 func ImportCategoriesCSV(c *gin.Context) {
@@ -152,12 +153,23 @@ func importCategoriesRows(userID uuid.UUID, content []byte, progress services.Pr
 	imported := 0
 	var errs []string
 
-	// First pass: create all top-level categories so parent lookups in the
-	// second pass can resolve them.
-	nameToID := map[string]uuid.UUID{}
+	// Top-level rows go first so that a sub-category may be listed before its
+	// parent.
+	order := make([]int, 0, len(rows))
+	var children []int
 	for i, row := range rows {
+		if strings.TrimSpace(csvFirst(row, header, "Parent Category", "Parent")) == "" {
+			order = append(order, i)
+		} else {
+			children = append(children, i)
+		}
+	}
+	order = append(order, children...)
+
+	for done, i := range order {
+		row := rows[i]
 		if progress != nil {
-			progress(i+1, len(rows), imported)
+			progress(done+1, len(rows), imported)
 		}
 		rowNum := i + 1
 		name := strings.TrimSpace(csvVal(row, header, "Name"))
@@ -166,32 +178,43 @@ func importCategoriesRows(userID uuid.UUID, content []byte, progress services.Pr
 			continue
 		}
 
-		var existing models.Category
-		if err := utils.DB.Where("user_id = ? AND name = ?", userID, name).First(&existing).Error; err == nil {
-			nameToID[strings.ToLower(name)] = existing.ID
-			continue
-		}
-
-		parentName := strings.TrimSpace(csvFirst(row, header, "Parent Category", "Parent"))
 		isActive := csvFirst(row, header, "Is Active", "IsActive")
-		active := isActive == "" || parseBool(isActive)
-
 		cat := models.Category{
 			ID:          uuid.New(),
 			UserID:      userID,
 			Name:        name,
 			Description: csvVal(row, header, "Description"),
-			IsActive:    active,
+			IsActive:    isActive == "" || parseBool(isActive),
 		}
-		if parentName != "" {
-			if pid, ok := nameToID[strings.ToLower(parentName)]; ok {
-				cat.ParentID = &pid
-			} else {
-				var parent models.Category
-				if err := utils.DB.Where("user_id = ? AND name = ?", userID, parentName).First(&parent).Error; err == nil {
-					cat.ParentID = &parent.ID
-					nameToID[strings.ToLower(parentName)] = parent.ID
-				}
+
+		if parentName := strings.TrimSpace(csvFirst(row, header, "Parent Category", "Parent")); parentName != "" {
+			parent, err := findTopLevelCategory(utils.DB, userID, parentName)
+			if err != nil {
+				errs = append(errs, fmt.Sprintf("Row %d (%s): %v", rowNum, name, err))
+				continue
+			}
+			if parent == nil {
+				errs = append(errs, fmt.Sprintf("Row %d (%s): parent category %q not found", rowNum, name, parentName))
+				continue
+			}
+			cat.ParentID = &parent.ID
+			existing, err := subCategoriesNamed(utils.DB, userID, parentName, name)
+			if err != nil {
+				errs = append(errs, fmt.Sprintf("Row %d (%s): %v", rowNum, name, err))
+				continue
+			}
+			if len(existing) > 0 {
+				continue
+			}
+		} else {
+			var existing int64
+			if err := utils.DB.Model(&models.Category{}).Where("user_id = ? AND name = ?", userID, name).
+				Where(topLevelCategorySQL, userID).Count(&existing).Error; err != nil {
+				errs = append(errs, fmt.Sprintf("Row %d (%s): %v", rowNum, name, err))
+				continue
+			}
+			if existing > 0 {
+				continue
 			}
 		}
 
@@ -199,7 +222,6 @@ func importCategoriesRows(userID uuid.UUID, content []byte, progress services.Pr
 			errs = append(errs, fmt.Sprintf("Row %d (%s): %v", rowNum, name, err))
 			continue
 		}
-		nameToID[strings.ToLower(name)] = cat.ID
 		imported++
 	}
 

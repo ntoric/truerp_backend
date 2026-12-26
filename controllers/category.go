@@ -25,7 +25,9 @@ func GetCategories(c *gin.Context) {
 	var categories []models.Category
 	query := utils.DB.Model(&models.Category{}).Where("user_id = ?", userID)
 
-	if parentID != "" {
+	if parentID == "none" {
+		query = query.Where(topLevelCategorySQL, userID)
+	} else if parentID != "" {
 		query = query.Where("parent_id = ?", parentID)
 	}
 
@@ -57,7 +59,15 @@ func GetCategories(c *gin.Context) {
 		}
 	}
 
-	findQuery := query.Order("name ASC")
+	findQuery := query
+	if c.Query("sort") == "tree" {
+		// Each category followed by its sub-categories.
+		findQuery = findQuery.Preload("Parent").
+			Order("LOWER(COALESCE((SELECT p.name FROM categories p WHERE p.id = categories.parent_id AND p.deleted_at IS NULL), categories.name))").
+			Order("COALESCE(categories.parent_id, categories.id)").
+			Order("CASE WHEN categories.parent_id IS NULL THEN 0 ELSE 1 END")
+	}
+	findQuery = findQuery.Order("name ASC").Order("id")
 	if paginated && perPage > 0 {
 		findQuery = findQuery.Limit(perPage).Offset((page - 1) * perPage)
 	}
@@ -114,6 +124,21 @@ func CreateCategory(c *gin.Context) {
 
 	fmt.Printf("[DEBUG] CreateCategory - UserID: %s, Name: %s\n", userID, input.Name)
 
+	if input.Name = strings.TrimSpace(input.Name); input.Name == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Category name is required"})
+		return
+	}
+	if input.ParentID != nil {
+		parent, err := checkCategoryParent(utils.DB, userID, nil, *input.ParentID)
+		if err == nil {
+			err = checkSubCategoryName(utils.DB, userID, nil, parent, input.Name)
+		}
+		if err != nil {
+			respondCategoryError(c, err, "Failed to create category")
+			return
+		}
+	}
+
 	category := models.Category{
 		ID:          uuid.New(),
 		UserID:      userID,
@@ -148,11 +173,12 @@ func UpdateCategory(c *gin.Context) {
 
 	fmt.Printf("[DEBUG] UpdateCategory - UserID: %s, ID: %s\n", userID, id)
 
+	// Omitted fields keep their value; parent_id null makes it top-level.
 	var input struct {
-		Name        string     `json:"name"`
-		Description string     `json:"description"`
-		ParentID    *uuid.UUID `json:"parent_id"`
-		IsActive    bool       `json:"is_active"`
+		Name        string       `json:"name"`
+		Description *string      `json:"description"`
+		ParentID    optionalUUID `json:"parent_id"`
+		IsActive    *bool        `json:"is_active"`
 	}
 
 	if err := c.ShouldBindJSON(&input); err != nil {
@@ -162,37 +188,67 @@ func UpdateCategory(c *gin.Context) {
 	}
 
 	var category models.Category
-	if err := utils.DB.Where("user_id = ? AND id = ?", userID, id).First(&category).Error; err != nil {
+	if err := utils.DB.Preload("Parent").Where("user_id = ? AND id = ?", userID, id).First(&category).Error; err != nil {
 		fmt.Printf("[DEBUG] UpdateCategory - Category not found: %v\n", err)
 		c.JSON(http.StatusNotFound, gin.H{"error": "Category not found"})
 		return
 	}
+	old := category
 
-	// Check if is_active is being changed
-	statusChanged := category.IsActive != input.IsActive
-
-	updates := map[string]interface{}{
-		"name":        input.Name,
-		"description": input.Description,
-		"parent_id":   input.ParentID,
-		"is_active":   input.IsActive,
+	name := strings.TrimSpace(input.Name)
+	if name == "" {
+		name = old.Name
 	}
+	parentID, parent := old.ParentID, old.Parent
+	if input.ParentID.Set {
+		parentID = input.ParentID.Value
+	}
+	parentChanged := (parentID == nil) != (old.ParentID == nil) ||
+		(parentID != nil && *parentID != *old.ParentID)
 
-	if err := utils.DB.Model(&category).Updates(updates).Error; err != nil {
-		fmt.Printf("[DEBUG] UpdateCategory - DB update error: %v\n", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update category"})
+	err := utils.DB.Transaction(func(tx *gorm.DB) error {
+		if parentChanged {
+			parent = nil
+			if parentID != nil {
+				if old.Parent == nil && strings.EqualFold(old.Name, utils.DefaultCategoryName) {
+					return &categoryRuleError{http.StatusBadRequest, fmt.Sprintf("%q is the default category and cannot become a sub-category", old.Name)}
+				}
+				var err error
+				if parent, err = checkCategoryParent(tx, userID, &old.ID, *parentID); err != nil {
+					return err
+				}
+			}
+		}
+		if parent != nil && (parentChanged || name != old.Name) {
+			if err := checkSubCategoryName(tx, userID, &old.ID, parent, name); err != nil {
+				return err
+			}
+		}
+		// Products are matched by the old names, so this goes before the move.
+		if input.IsActive != nil && *input.IsActive != old.IsActive {
+			if err := setCategoryActive(tx, userID, old, *input.IsActive); err != nil {
+				return err
+			}
+			category.IsActive = *input.IsActive
+		}
+		if parentChanged || name != old.Name {
+			if err := moveCategoryProducts(tx, userID, old, name, parent); err != nil {
+				return err
+			}
+		}
+		updates := map[string]interface{}{"name": name, "parent_id": parentID}
+		if input.Description != nil {
+			updates["description"] = *input.Description
+		}
+		return tx.Model(&models.Category{}).Where("user_id = ? AND id = ?", userID, old.ID).Updates(updates).Error
+	})
+	if err != nil {
+		respondCategoryError(c, err, "Failed to update category")
 		return
 	}
-
-	// If category status changed, update all products in this category
-	if statusChanged {
-		if err := utils.DB.Model(&models.Product{}).
-			Where("user_id = ? AND category = ?", userID, category.Name).
-			Update("is_active", input.IsActive).Error; err != nil {
-			fmt.Printf("[DEBUG] UpdateCategory - Failed to update products in category: %v\n", err)
-		} else {
-			fmt.Printf("[DEBUG] UpdateCategory - Updated products in category to is_active=%v\n", input.IsActive)
-		}
+	category.Name, category.ParentID, category.Parent = name, parentID, parent
+	if input.Description != nil {
+		category.Description = *input.Description
 	}
 
 	fmt.Printf("[DEBUG] UpdateCategory - Category updated successfully: %s\n", id)
@@ -212,9 +268,8 @@ func DeleteCategory(c *gin.Context) {
 		return
 	}
 
-	if err := utils.DB.Delete(&category).Error; err != nil {
-		fmt.Printf("[DEBUG] DeleteCategory - DB delete error: %v\n", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete category"})
+	if err := deleteCategories(utils.DB, userID, []uuid.UUID{category.ID}); err != nil {
+		respondCategoryError(c, err, "Failed to delete category")
 		return
 	}
 
@@ -234,8 +289,8 @@ func BulkDeleteCategories(c *gin.Context) {
 		return
 	}
 
-	if err := utils.DB.Where("user_id = ? AND id IN ?", userID, input.IDs).Delete(&models.Category{}).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete categories"})
+	if err := deleteCategories(utils.DB, userID, input.IDs); err != nil {
+		respondCategoryError(c, err, "Failed to delete categories")
 		return
 	}
 
@@ -256,7 +311,7 @@ func BulkUpdateCategoryStatus(c *gin.Context) {
 	}
 
 	var categories []models.Category
-	if err := utils.DB.Where("user_id = ? AND id IN ?", userID, input.IDs).Find(&categories).Error; err != nil {
+	if err := utils.DB.Preload("Parent").Where("user_id = ? AND id IN ?", userID, input.IDs).Find(&categories).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch categories"})
 		return
 	}
@@ -266,22 +321,17 @@ func BulkUpdateCategoryStatus(c *gin.Context) {
 		return
 	}
 
-	if err := utils.DB.Model(&models.Category{}).
-		Where("user_id = ? AND id IN ?", userID, input.IDs).
-		Update("is_active", input.IsActive).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update categories"})
+	err := utils.DB.Transaction(func(tx *gorm.DB) error {
+		for _, category := range categories {
+			if err := setCategoryActive(tx, userID, category, input.IsActive); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		respondCategoryError(c, err, "Failed to update categories")
 		return
-	}
-
-	names := make([]string, 0, len(categories))
-	for _, category := range categories {
-		names = append(names, category.Name)
-	}
-
-	if err := utils.DB.Model(&models.Product{}).
-		Where("user_id = ? AND category IN ?", userID, names).
-		Update("is_active", input.IsActive).Error; err != nil {
-		fmt.Printf("[DEBUG] BulkUpdateCategoryStatus - Failed to update products: %v\n", err)
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Categories updated successfully"})
@@ -298,14 +348,25 @@ func BulkCreateCategories(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var existingNames []string
+	parentsChecked := map[uuid.UUID]bool{}
+	for _, item := range items {
+		if item.ParentID == nil || parentsChecked[*item.ParentID] {
+			continue
+		}
+		if _, err := checkCategoryParent(utils.DB, userID, nil, *item.ParentID); err != nil {
+			respondCategoryError(c, err, "Failed to create categories")
+			return
+		}
+		parentsChecked[*item.ParentID] = true
+	}
+	var existing []bulkCategoryInput
 	if err := utils.DB.Model(&models.Category{}).
 		Where("user_id = ?", userID).
-		Pluck("name", &existingNames).Error; err != nil {
+		Select("name", "parent_id").Find(&existing).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch categories"})
 		return
 	}
-	rows, skipped := planBulkCategories(existingNames, items)
+	rows, skipped := planBulkCategories(existing, items)
 
 	toCreate := make([]models.Category, 0, len(rows))
 	for _, row := range rows {

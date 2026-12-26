@@ -2174,7 +2174,8 @@ type Product struct {
 	SKU                  string           `json:"sku" gorm:"uniqueIndex:idx_products_sku_live,where:deleted_at IS NULL"`
 	ItemCode             string           `json:"item_code"`
 	PLU                  string           `json:"plu"` // scale PLU — auto-assigned ascending; editable per product
-	Category             string           `json:"category" gorm:"index:idx_products_user_category,priority:2"`
+	Category             string           `json:"category" gorm:"index:idx_products_user_category,priority:2"` // top-level category name
+	SubCategory          string           `json:"sub_category" gorm:"default:''"`                              // name of a child of Category, optional
 	PurchasePrice        float64          `json:"purchase_price" gorm:"default:0"`
 	SalePrice            float64          `json:"sale_price" gorm:"default:0"`
 	MRP                  float64          `json:"mrp"`

@@ -68,9 +68,7 @@ func GetStockBalance(c *gin.Context) {
 	if outletID != "" {
 		query = query.Where("outlet_id = ?", outletID)
 	}
-	if category := c.Query("category"); category != "" && category != "all" {
-		query = query.Where("product_id IN (SELECT id FROM products WHERE user_id = ? AND category = ?)", userID, category)
-	}
+	query = filterByProductCategory(c, query, userID, "product_id")
 
 	if err := query.Find(&stocks).Error; err != nil {
 		fmt.Printf("[DEBUG] GetStockBalance - DB error: %v\n", err)
@@ -289,9 +287,7 @@ func GetStockEntries(c *gin.Context) {
 		query = query.Where("outlet_id = ?", outletID)
 	}
 
-	if category := c.Query("category"); category != "" && category != "all" {
-		query = query.Where("stock_entries.product_id IN (SELECT id FROM products WHERE user_id = ? AND category = ?)", userID, category)
-	}
+	query = filterByProductCategory(c, query, userID, "stock_entries.product_id")
 
 	if approvalStatus != "" {
 		if approvalStatus == "approved" {
@@ -1647,9 +1643,7 @@ func GetInventoryStocks(c *gin.Context) {
 	if batchNo != "" {
 		query = query.Where("batch_no = ?", batchNo)
 	}
-	if category := c.Query("category"); category != "" && category != "all" {
-		query = query.Where("inventory_stocks.product_id IN (SELECT id FROM products WHERE user_id = ? AND category = ?)", userID, category)
-	}
+	query = filterByProductCategory(c, query, userID, "inventory_stocks.product_id")
 	if availableOnly {
 		query = query.Where("available_qty > 0")
 	}
@@ -2270,9 +2264,9 @@ func GetLowStockAlerts(c *gin.Context) {
 		WHERE p.user_id = ? AND p.deleted_at IS NULL AND p.low_stock_alert = true
 	`
 	args := []interface{}{userID}
-	if category := c.Query("category"); category != "" && category != "all" {
-		baseQuery += " AND p.category = ?"
-		args = append(args, category)
+	if cond, condArgs := productCategoryCondition(c, "p."); cond != "" {
+		baseQuery += " AND " + cond
+		args = append(args, condArgs...)
 	}
 	baseQuery += `
 		GROUP BY p.id, p.name, p.sku, p.min_stock, s.outlet_id, w.name

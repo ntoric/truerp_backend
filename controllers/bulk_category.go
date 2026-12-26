@@ -49,13 +49,23 @@ func bindBulkCategories(c *gin.Context) ([]bulkCategoryInput, bool) {
 	return input.Categories, true
 }
 
+// key identifies a category by parent and case-insensitive name: the same
+// sub-category name may appear under different parents.
+func (in bulkCategoryInput) key() string {
+	parent := ""
+	if in.ParentID != nil {
+		parent = in.ParentID.String()
+	}
+	return parent + "\x00" + strings.ToLower(strings.TrimSpace(in.Name))
+}
+
 // planBulkCategories trims names and descriptions, drops blank names, and
-// splits out names that already exist or repeat in the list (both compared
-// case-insensitively). Kept rows come back in request order.
-func planBulkCategories(existingNames []string, items []bulkCategoryInput) ([]bulkCategoryInput, []bulkCategorySkip) {
-	existing := make(map[string]bool, len(existingNames))
-	for _, n := range existingNames {
-		existing[strings.ToLower(strings.TrimSpace(n))] = true
+// splits out names that already exist or repeat in the list under the same
+// parent (compared case-insensitively). Kept rows come back in request order.
+func planBulkCategories(existingRows []bulkCategoryInput, items []bulkCategoryInput) ([]bulkCategoryInput, []bulkCategorySkip) {
+	existing := make(map[string]bool, len(existingRows))
+	for _, row := range existingRows {
+		existing[row.key()] = true
 	}
 	seen := make(map[string]bool, len(items))
 	rows := make([]bulkCategoryInput, 0, len(items))
@@ -66,7 +76,7 @@ func planBulkCategories(existingNames []string, items []bulkCategoryInput) ([]bu
 		if item.Name == "" {
 			continue
 		}
-		key := strings.ToLower(item.Name)
+		key := item.key()
 		switch {
 		case seen[key]:
 			skipped = append(skipped, bulkCategorySkip{Name: item.Name, Reason: "Duplicate in list"})

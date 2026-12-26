@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"truerp/models"
+	"truerp/telemetry"
 
 	"github.com/google/uuid"
 	"gorm.io/driver/sqlite"
@@ -238,6 +239,7 @@ func allApplicationModels() []interface{} {
 		&models.PartyBalanceReportEmailSettings{},
 		&models.DailyProfitEntry{},
 		&models.DBMaintenanceSettings{},
+		&models.ObservabilitySettings{},
 		&models.DBBackupSettings{},
 		&models.DBBackupRecord{},
 		&models.MigrationJob{},
@@ -268,6 +270,8 @@ func InitDatabase() *gorm.DB {
 		log.Fatal("Failed to encrypt stored details: ", err)
 	}
 
+	// Attach after migrations so startup DDL is not traced.
+	telemetry.InstrumentGorm(db)
 	DB = db
 	SeedPermissions(db)
 	SeedDefaultNotificationEvents(db)

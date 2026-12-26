@@ -1149,6 +1149,12 @@ func SetupRoutes(r *gin.Engine) {
 		developerSettings.GET("/integrations/whatsapp-gateway/fast2sms-wallet", controllers.GetFast2SMSWalletBalance)
 
 		// Nightly database maintenance (dead-tuple / bloat cleanup, IST schedule)
+		// Observability: OpenTelemetry export to SigNoz (system-wide).
+		developerSettings.GET("/observability", controllers.GetObservabilitySettingsHandler)
+		developerSettings.PUT("/observability", controllers.UpdateObservabilitySettingsHandler)
+		developerSettings.DELETE("/observability", controllers.ResetObservabilitySettingsHandler)
+		developerSettings.POST("/observability/test", controllers.TestObservabilityConnectionHandler)
+
 		developerSettings.GET("/db-maintenance", controllers.GetDBMaintenanceSettingsHandler)
 		developerSettings.PUT("/db-maintenance", controllers.UpdateDBMaintenanceSettingsHandler)
 		developerSettings.POST("/db-maintenance/run-now", controllers.RunDBMaintenanceNowHandler)

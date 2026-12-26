@@ -88,8 +88,8 @@ func GetProducts(c *gin.Context) {
 	var products []models.Product
 	query := utils.DB.Model(&models.Product{}).Where("user_id = ?", userID)
 
-	if category := c.Query("category"); category != "" && category != "all" {
-		query = query.Where("category = ?", category)
+	if cond, args := productCategoryCondition(c, ""); cond != "" {
+		query = query.Where(cond, args...)
 	}
 
 	if unit := c.Query("unit"); unit != "" && unit != "all" {
@@ -99,7 +99,7 @@ func GetProducts(c *gin.Context) {
 	if search := strings.TrimSpace(c.Query("search")); search != "" {
 		like := "%" + strings.ToLower(search) + "%"
 		compact := utils.CompactLikePattern(search)
-		query = query.Where(utils.SQLCompactLike("name")+" OR LOWER(sku) LIKE ? OR LOWER(item_code) LIKE ? OR LOWER(plu) LIKE ? OR LOWER(hsn_code) LIKE ? OR LOWER(category) LIKE ?", compact, like, like, like, like, like)
+		query = query.Where(utils.SQLCompactLike("name")+" OR LOWER(sku) LIKE ? OR LOWER(item_code) LIKE ? OR LOWER(plu) LIKE ? OR LOWER(hsn_code) LIKE ? OR LOWER(category) LIKE ? OR LOWER(sub_category) LIKE ?", compact, like, like, like, like, like, like)
 	}
 
 	// Paginated mode (opt-in via page/per_page); per_page <= 0 returns every
@@ -133,7 +133,7 @@ func GetProducts(c *gin.Context) {
 	case "name":
 		findQuery = findQuery.Order("LOWER(name) " + dir)
 	case "category":
-		findQuery = findQuery.Order("LOWER(category) " + dir)
+		findQuery = findQuery.Order("LOWER(category) " + dir).Order("LOWER(sub_category) " + dir)
 	case "plu":
 		// PLU is a string column of digits: order by length then value so
 		// "999" sorts before "1000"; products without a PLU go last.
@@ -218,7 +218,7 @@ func GetProducts(c *gin.Context) {
 
 // productsResponseVersion changes whenever the /products response shape
 // does, so clients don't revalidate an old shape against a new server.
-const productsResponseVersion = "1"
+const productsResponseVersion = "2"
 
 // productsETagScope is everything besides the data that shapes a /products
 // response: the store, the query, and which fields the caller may see.
@@ -348,8 +348,13 @@ func CreateProduct(c *gin.Context) {
 
 	input.Product.ID = uuid.New()
 	input.Product.UserID = userID
-	input.Product.Category = utils.ResolveCategoryName(input.Product.Category)
 	_ = utils.EnsureDefaultCategories(utils.DB, userID)
+	category, subCategory, err := resolveProductCategory(utils.DB, userID, input.Product.Category, input.Product.SubCategory)
+	if err != nil {
+		respondProductCategoryError(c, err)
+		return
+	}
+	input.Product.Category, input.Product.SubCategory = category, subCategory
 
 	// Auto-populate tax rate from HSN code if not provided
 	if input.Product.GstEnabled && input.Product.HSNCode != "" && input.Product.TaxRate == 0 {
@@ -483,7 +488,8 @@ func UpdateProduct(c *gin.Context) {
 
 	var input struct {
 		models.Product
-		Inventory *struct {
+		SubCategory *string `json:"sub_category"` // shadows Product's to tell omitted from cleared
+		Inventory   *struct {
 			OutletID  string  `json:"outlet_id"`
 			Quantity  float64 `json:"quantity"`
 			CostPrice float64 `json:"cost_price"`
@@ -569,6 +575,25 @@ func UpdateProduct(c *gin.Context) {
 
 	normalizeProductGst(&input.Product)
 
+	// A client that omits sub_category keeps it, unless the category changed.
+	category, subCategory := product.Category, product.SubCategory
+	if v := strings.TrimSpace(input.Product.Category); v != "" {
+		category = v
+	}
+	categoryChanged := !strings.EqualFold(category, product.Category)
+	if input.SubCategory != nil {
+		subCategory = strings.TrimSpace(*input.SubCategory)
+	} else if categoryChanged {
+		subCategory = ""
+	}
+	if categoryChanged || !strings.EqualFold(subCategory, product.SubCategory) {
+		var err error
+		if category, subCategory, err = resolveProductCategory(utils.DB, userID, category, subCategory); err != nil {
+			respondProductCategoryError(c, err)
+			return
+		}
+	}
+
 	// Build updates map with only non-zero/non-empty fields
 	updates := map[string]interface{}{}
 	if input.Product.Name != "" {
@@ -581,9 +606,8 @@ func UpdateProduct(c *gin.Context) {
 		updates["item_code"] = input.Product.ItemCode
 	}
 	updates["plu"] = plu
-	if input.Product.Category != "" {
-		updates["category"] = input.Product.Category
-	}
+	updates["category"] = category
+	updates["sub_category"] = subCategory
 	if input.Product.PurchasePrice != 0 {
 		updates["purchase_price"] = input.Product.PurchasePrice
 	}
@@ -743,8 +767,8 @@ func ExportProductsCSV(c *gin.Context) {
 	var products []models.Product
 	query := utils.DB.Where("user_id = ?", userID)
 
-	if category := c.Query("category"); category != "" && category != "all" {
-		query = query.Where("category = ?", category)
+	if cond, args := productCategoryCondition(c, ""); cond != "" {
+		query = query.Where(cond, args...)
 	}
 
 	if unit := c.Query("unit"); unit != "" && unit != "all" {
@@ -769,7 +793,7 @@ func ExportProductsCSV(c *gin.Context) {
 	defer writer.Flush()
 
 	headers := []string{
-		"Name", "SKU", "Item Code", "PLU", "Category", "Stock Qty", "Unit",
+		"Name", "SKU", "Item Code", "PLU", "Category", "Sub Category", "Stock Qty", "Unit",
 		"Purchase Price", "Sale Price", "MRP", "Tax Rate %", "Discount %",
 		"HSN Code", "Description", "Min Stock", "Is Service", "Low Stock Alert",
 		"Enable Batching", "Sale Price With Tax", "Purchase Price With Tax",
@@ -786,6 +810,7 @@ func ExportProductsCSV(c *gin.Context) {
 			p.ItemCode,
 			p.PLU,
 			p.Category,
+			p.SubCategory,
 			"", // Stock Qty (live stock lives in inventory entries)
 			p.Unit,
 			fmt.Sprintf("%.2f", p.PurchasePrice),
@@ -815,8 +840,8 @@ func ExportProductsExcel(c *gin.Context) {
 	var products []models.Product
 	query := utils.DB.Where("user_id = ?", userID)
 
-	if category := c.Query("category"); category != "" && category != "all" {
-		query = query.Where("category = ?", category)
+	if cond, args := productCategoryCondition(c, ""); cond != "" {
+		query = query.Where(cond, args...)
 	}
 
 	if unit := c.Query("unit"); unit != "" && unit != "all" {
@@ -842,7 +867,7 @@ func ExportProductsExcel(c *gin.Context) {
 	}
 
 	headers := []string{
-		"Name", "SKU", "Item Code", "PLU", "Category", "Stock Qty", "Unit",
+		"Name", "SKU", "Item Code", "PLU", "Category", "Sub Category", "Stock Qty", "Unit",
 		"Purchase Price", "Sale Price", "MRP", "Tax Rate %", "Discount %",
 		"HSN Code", "Description", "Min Stock", "Is Service", "Low Stock Alert",
 		"Enable Batching", "Sale Price With Tax", "Purchase Price With Tax",
@@ -862,6 +887,7 @@ func ExportProductsExcel(c *gin.Context) {
 		row.AddCell().SetValue(p.ItemCode)
 		row.AddCell().SetValue(p.PLU)
 		row.AddCell().SetValue(p.Category)
+		row.AddCell().SetValue(p.SubCategory)
 		row.AddCell().SetValue("") // Stock Qty (live stock lives in inventory entries)
 		row.AddCell().SetValue(p.Unit)
 		row.AddCell().SetValue(p.PurchasePrice)
@@ -1322,6 +1348,13 @@ func importProductsRows(userID uuid.UUID, content []byte, progress services.Prog
 			continue
 		}
 
+		category, subCategory, err := ensureProductSubCategory(utils.DB, userID, product.Category, firstCSVValue(record, headers, "Sub Category", "Sub-Category", "Subcategory"))
+		if err != nil {
+			errors = append(errors, fmt.Sprintf("Row %d: %v", i+2, err))
+			continue
+		}
+		product.Category, product.SubCategory = category, subCategory
+
 		product.SKU = strings.TrimSpace(product.SKU)
 		if product.SKU == "" {
 			product.SKU = utils.GenerateUniqueProductSKU(product.Name)
@@ -1431,6 +1464,13 @@ func ImportProductsExcel(c *gin.Context) {
 			errors = append(errors, fmt.Sprintf("Row %d: Name is required", i+1))
 			continue
 		}
+
+		category, subCategory, err := ensureProductSubCategory(utils.DB, userID, product.Category, firstExcelValue(row, headers, "Sub Category", "Sub-Category", "Subcategory"))
+		if err != nil {
+			errors = append(errors, fmt.Sprintf("Row %d: %v", i+1, err))
+			continue
+		}
+		product.Category, product.SubCategory = category, subCategory
 
 		product.SKU = strings.TrimSpace(product.SKU)
 		if product.SKU == "" {

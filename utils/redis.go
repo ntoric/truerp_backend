@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"truerp/telemetry"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -47,6 +48,7 @@ func InitRedis() {
 		_ = client.Close()
 		return
 	}
+	telemetry.InstrumentRedis(client)
 	Redis = client
 	setCatalogVersionStore(redisVersionStore{client})
 	log.Printf("[redis] connected to %s", opts.Addr)

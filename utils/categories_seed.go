@@ -66,7 +66,7 @@ func EnsureDefaultExpenseCategories(db *gorm.DB, userID uuid.UUID) error {
 
 func ensureProductCategory(db *gorm.DB, userID uuid.UUID, name string) error {
 	var existing models.Category
-	err := db.Where("user_id = ? AND name = ?", userID, name).First(&existing).Error
+	err := db.Where("user_id = ? AND name = ? AND parent_id IS NULL", userID, name).First(&existing).Error
 	if err == nil {
 		return nil
 	}
